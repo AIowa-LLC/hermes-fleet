@@ -291,4 +291,14 @@ final class ToolActivityGroupingTests: XCTestCase {
         }
         XCTAssertEqual(group.totalCount, 6)
     }
+
+    // MARK: - Risk-flagged rows stay visible
+
+    func testRiskFlaggedToolRowNeverFolds() {
+        var row = toolRow("t1", name: "terminal")
+        XCTAssertTrue(ToolActivityGrouping.isGroupableCompletedTool(row))
+        row.toolRisk = .low
+        XCTAssertFalse(ToolActivityGrouping.isGroupableCompletedTool(row),
+                       "a risk-flagged tool row must stay its own row, never fold into a group")
+    }
 }

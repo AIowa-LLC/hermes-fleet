@@ -915,7 +915,8 @@ public actor GatewayWebSocketTransport: HermesTransport {
              .messageComplete, .thinkingDelta, .reasoningDelta,
              .reasoningAvailable, .statusUpdate, .toolStart, .toolGenerating,
              .toolProgress, .toolComplete, .backgroundComplete,
-             .approvalRequest, .usageUpdate, .sessionTitle, .requestCancel, .unknown:
+             .approvalRequest, .usageUpdate, .sessionTitle, .requestCancel,
+             .toolOutputRisk, .unknown:
             // Conversation/streaming events are forwarded via the event
             // channel above; the transport itself does not interpret them.
             break

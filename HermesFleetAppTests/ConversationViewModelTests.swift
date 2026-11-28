@@ -1252,6 +1252,81 @@ final class ConversationViewModelTests: XCTestCase {
         XCTAssertEqual(toolRows[0].detail, "read a.swift", "turn 1's finished chip must keep its final context")
     }
 
+    /// `tool.output_risk` badges the matching tool row in place: no new row,
+    /// no raw wire name in the transcript.
+    func testToolOutputRiskBadgesTheMatchingToolRow() async throws {
+        let (scripted, viewModel) = try await makeFixture(sessionID: "s-1")
+        await viewModel.start()
+        scripted.push(.toolStart(sessionID: "s-1", toolID: "t1", name: "web_fetch", context: "https://example.com", argsText: nil))
+        scripted.push(.toolComplete(sessionID: "s-1", toolID: "t1", name: "web_fetch", summary: "fetched"))
+        scripted.push(.toolOutputRisk(sessionID: "s-1", toolID: "t1", name: "web_fetch", risk: .high, findingCount: 2))
+        await flush()
+
+        let toolRows = viewModel.transcript.filter { $0.kind == .tool && $0.text == "web_fetch" }
+        XCTAssertEqual(toolRows.count, 1, "the risk must badge the existing chip, not add one")
+        XCTAssertEqual(toolRows.first?.toolRisk, .high)
+        XCTAssertFalse(
+            viewModel.transcript.contains { $0.text.contains("tool.output_risk") || $0.text.contains("Unknown event") },
+            "tool.output_risk must never surface as a raw transcript row")
+    }
+
+    /// A later, lower flag on the same tool never downgrades the warning.
+    func testToolOutputRiskKeepsTheHigherLevel() async throws {
+        let (scripted, viewModel) = try await makeFixture(sessionID: "s-1")
+        await viewModel.start()
+        scripted.push(.toolStart(sessionID: "s-1", toolID: "t1", name: "web_fetch", context: "https://example.com", argsText: nil))
+        scripted.push(.toolComplete(sessionID: "s-1", toolID: "t1", name: "web_fetch", summary: "fetched"))
+        scripted.push(.toolOutputRisk(sessionID: "s-1", toolID: "t1", name: "web_fetch", risk: .high, findingCount: 2))
+        scripted.push(.toolOutputRisk(sessionID: "s-1", toolID: "t1", name: "web_fetch", risk: .low, findingCount: 1))
+        await flush()
+
+        let row = viewModel.transcript.first { $0.kind == .tool && $0.text == "web_fetch" }
+        XCTAssertEqual(row?.toolRisk, .high, "a later low flag must not lower the level")
+    }
+
+    /// A flag with no tool row to attach to adds a tool row of its own, so
+    /// the warning is never silently lost.
+    func testToolOutputRiskWithoutAToolRowAddsOneSoTheWarningIsSeen() async throws {
+        let (scripted, viewModel) = try await makeFixture(sessionID: "s-1")
+        await viewModel.start()
+        scripted.push(.toolOutputRisk(sessionID: "s-1", toolID: nil, name: "browser_snapshot", risk: .medium, findingCount: 1))
+        await flush()
+
+        let row = viewModel.transcript.first { $0.kind == .tool && $0.text == "browser_snapshot" }
+        XCTAssertNotNil(row, "an unmatched risk flag must add its own tool row")
+        XCTAssertEqual(row?.toolRisk, .medium)
+    }
+
+    /// A newer gateway's unmodelled event is preserved by the decoder but
+    /// adds no transcript row (it used to print "Unknown event: <raw>").
+    func testUnknownEventAddsNoTranscriptRow() async throws {
+        let (scripted, viewModel) = try await makeFixture(sessionID: "s-1")
+        await viewModel.start()
+        let countBefore = viewModel.transcript.count
+        scripted.push(.unknown(sessionID: "s-1", rawType: "moa.reference"))
+        await flush()
+
+        XCTAssertEqual(viewModel.transcript.count, countBefore,
+                       "an unknown event must not append a transcript row")
+        XCTAssertFalse(
+            viewModel.transcript.contains { $0.text.contains("Unknown event") || $0.text.contains("moa.reference") },
+            "no raw wire type may leak into the transcript")
+    }
+
+    /// The risk badge is announced as part of the tool row's VoiceOver label.
+    func testFlaggedToolRowAnnouncesTheRiskToVoiceOver() async throws {
+        let (scripted, viewModel) = try await makeFixture(sessionID: "s-1")
+        await viewModel.start()
+        scripted.push(.toolStart(sessionID: "s-1", toolID: "t1", name: "web_fetch", context: "https://example.com", argsText: nil))
+        scripted.push(.toolComplete(sessionID: "s-1", toolID: "t1", name: "web_fetch", summary: "fetched"))
+        scripted.push(.toolOutputRisk(sessionID: "s-1", toolID: "t1", name: "web_fetch", risk: .high, findingCount: 2))
+        await flush()
+
+        let row = viewModel.transcript.first { $0.kind == .tool && $0.text == "web_fetch" }
+        XCTAssertTrue(row?.accessibilityLabel.contains("output flagged as high risk") ?? false,
+                      "VoiceOver must hear the risk, got \(row?.accessibilityLabel ?? "nil")")
+    }
+
     /// P0-8 (1): entering chat with sessionID nil CREATES a fresh session —
     /// the app never silently resumes the profile's most recent session.
     func testNilSessionIDCreatesFreshSessionNeverResumes() async throws {
