@@ -50,6 +50,11 @@ else
   # Surface failed cases even when later passing suites displace the tail.
   grep -E 'Test Case .* (failed|Failure)|Executed .* with [1-9][0-9]* failure' \
     "$UNIT_LOG" | tail -20 || true
+  # Compile errors and the runner's own reason for stopping (a test host
+  # that never launched, a crash) can sit above the tail below, behind
+  # warning snippets that merely contain the word "failed".
+  grep -E ': (fatal )?error: ' "$UNIT_LOG" | awk '!seen[$0]++' | head -20 || true
+  grep -A8 '^Testing failed:' "$UNIT_LOG" | head -24 || true
   grep -E 'error:|failed|Test Suite|Executed' "$UNIT_LOG" | tail -25 || true
   if [ -d "$UNIT_RESULT" ]; then
     printf '  xcresult: %s\n' "$UNIT_RESULT"
