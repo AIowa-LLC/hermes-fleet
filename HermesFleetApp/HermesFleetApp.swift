@@ -20,8 +20,8 @@ struct HermesFleetApp: App {
     // before the service graph below is built.
     private let launchSignpost = FleetLaunchSignpostMark()
     @Environment(\.scenePhase) private var scenePhase
-    @State private var environment = FleetServiceGraph.makeDefaultEnvironment()
-    @State private var lockController = FleetServiceGraph.makeLockController()
+    @State private var environment = FleetServiceGraph.sharedEnvironment
+    @State private var lockController = FleetServiceGraph.sharedLockController
     // FOS-3 (§12): System/Light/Dark appearance preference applied at the
     // app root (nil = System — defer to the device setting).
     @State private var appearanceController = FleetAppearanceController.shared
@@ -35,6 +35,11 @@ struct HermesFleetApp: App {
         // B3: installed before the first scene so a cold-launch notification
         // tap is delivered. Requests no permission.
         FleetNotificationRouter.shared.install()
+        // CarPlay can connect before (or without) the iPhone window, so it
+        // gets the shared runtime here, before any scene.
+        FleetCarPlayController.shared.install(
+            environment: FleetServiceGraph.sharedEnvironment,
+            lockController: FleetServiceGraph.sharedLockController)
     }
 
     var body: some Scene {
@@ -102,14 +107,20 @@ struct HermesFleetApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             lockController.handleScenePhase(phase)
+            FleetCarPlayController.shared.phoneScenePhaseChanged(phase)
             environment.inboxNotifications.setAppActive(phase == .active)
             #if FLEET_DEV
             watchLink.scenePhaseChanged(phase, environment: environment, lock: lockController)
             #endif
+            // A connected car keeps talking through the gateways while the
+            // iPhone sits locked or in the background (when App Lock allows).
+            let carKeepsConnections = FleetCarPlayController.shared.keepsConnectionsAlive
             let canRecover = phase == .active && !lockController.isLocked
-            environment.setForegroundRecoveryAllowed(canRecover)
+            environment.setForegroundRecoveryAllowed(canRecover || carKeepsConnections)
             if phase == .background {
-                environment.beginBackgroundSuspension()
+                if !carKeepsConnections {
+                    environment.beginBackgroundSuspension()
+                }
             } else if canRecover {
                 Task {
                     await environment.resumeAfterForeground()
@@ -118,8 +129,11 @@ struct HermesFleetApp: App {
             }
         }
         .onChange(of: lockController.isLocked) { _, isLocked in
+            FleetCarPlayController.shared.appLockChanged()
             if isLocked {
-                environment.setForegroundRecoveryAllowed(false)
+                if !FleetCarPlayController.shared.keepsConnectionsAlive {
+                    environment.setForegroundRecoveryAllowed(false)
+                }
                 // App Lock gates presentation. It is not a user disconnect
                 // and must not clear desired gateway connection intent.
             } else {

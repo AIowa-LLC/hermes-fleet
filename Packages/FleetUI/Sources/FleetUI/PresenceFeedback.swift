@@ -29,6 +29,8 @@ public enum PresenceFeedback {
             return "YOLO stays off."
         case .turnOffAppLock:
             return "App Lock stays on."
+        case .allowCarPlayWhileLocked:
+            return "CarPlay stays off while the app is locked."
         case .enterSudoPassword, .enterSecret:
             return "Nothing was sent. You can still skip."
         }

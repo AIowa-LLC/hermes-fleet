@@ -36,6 +36,20 @@ final class ATSExceptionDriftTests: XCTestCase {
                        "NSAllowsLocalNetworking must stay true for true-LAN gateway connects")
     }
 
+    func testCarPlaySceneIsDeclaredWithItsDelegate() throws {
+        let manifest = try XCTUnwrap(info["UIApplicationSceneManifest"] as? [String: Any],
+                                     "UIApplicationSceneManifest missing from app Info.plist")
+        let configurations = try XCTUnwrap(manifest["UISceneConfigurations"] as? [String: Any])
+        let carPlay = try XCTUnwrap(
+            (configurations["CPTemplateApplicationSceneSessionRoleApplication"] as? [[String: Any]])?.first,
+            "the CarPlay template scene is not declared"
+        )
+        XCTAssertEqual(carPlay["UISceneClassName"] as? String, "CPTemplateApplicationScene")
+        let delegateName = try XCTUnwrap(carPlay["UISceneDelegateClassName"] as? String)
+        XCTAssertNotNil(NSClassFromString(delegateName),
+                        "\(delegateName) must resolve at runtime or CarPlay shows a blank screen")
+    }
+
     func testDefaultEndpointIsOptionalPublicHTTPS() throws {
         let raw = (info["FleetDefaultEndpoint"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if raw.isEmpty {

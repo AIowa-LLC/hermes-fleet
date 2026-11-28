@@ -105,7 +105,8 @@ final class UserPresenceTests: XCTestCase {
             XCTAssertEqual(stub.calls.first?.1, reason)
         }
         let all: [PresenceAction] = [.approveOnce, .approveForSession, .approveAlways,
-                                     .enableYolo, .turnOffAppLock, .enterSudoPassword, .enterSecret]
+                                     .enableYolo, .turnOffAppLock, .allowCarPlayWhileLocked,
+                                     .enterSudoPassword, .enterSecret]
         XCTAssertEqual(Set(all.map(\.localizedReason)).count, all.count)
     }
 

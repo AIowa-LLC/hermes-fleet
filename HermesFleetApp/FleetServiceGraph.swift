@@ -21,6 +21,13 @@ enum FleetServiceGraph {
     /// cookie never leaves this actor and is never persisted.
     nonisolated static let sharedSessionStore = GatewaySessionStore()
 
+    /// The process-wide runtime. The iPhone window and the CarPlay scene
+    /// share it; CarPlay can launch the app with no iPhone window at all.
+    static let sharedEnvironment: AppEnvironment = makeDefaultEnvironment()
+
+    /// The process-wide App Lock controller, shared the same way.
+    static let sharedLockController: AppLockController = makeLockController()
+
     static func makeDefaultEnvironment() -> AppEnvironment {
         // FOS-4 UI-test hygiene: `HERMES_FLEET_CONTINUE_RESET=1` deletes the
         // persisted recent-open index so Continue's empty state is

@@ -18,6 +18,8 @@ public enum PresenceAction: Equatable, Sendable {
     case approveAlways
     case enableYolo
     case turnOffAppLock
+    /// Let CarPlay voice reach the agent while App Lock has the app locked.
+    case allowCarPlayWhileLocked
     case enterSudoPassword
     case enterSecret
 
@@ -40,6 +42,7 @@ public enum PresenceAction: Equatable, Sendable {
         case .approveAlways: return "Save an always-allow rule"
         case .enableYolo: return "Enable YOLO for this session"
         case .turnOffAppLock: return "Turn off App Lock"
+        case .allowCarPlayWhileLocked: return "Allow CarPlay while Hermes Fleet is locked"
         case .enterSudoPassword: return "Enter your sudo password for the agent"
         case .enterSecret: return "Enter a secret for the agent"
         }
