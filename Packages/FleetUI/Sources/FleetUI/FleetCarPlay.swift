@@ -66,10 +66,6 @@ public final class FleetCarPlaySceneDelegate: UIResponder, CPTemplateApplication
 /// UIKit already chose for it, so the phone's SwiftUI window is untouched.
 @MainActor
 public final class FleetAppDelegate: NSObject, UIApplicationDelegate {
-    override public init() {
-        super.init()
-    }
-
     public func application(
         _ application: UIApplication,
         configurationForConnecting connectingSceneSession: UISceneSession,
