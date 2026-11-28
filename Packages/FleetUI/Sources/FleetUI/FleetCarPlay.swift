@@ -62,8 +62,10 @@ public final class FleetCarPlaySceneDelegate: UIResponder, CPTemplateApplication
 
 /// The app delegate behind the SwiftUI app (`@UIApplicationDelegateAdaptor`).
 /// Its only job is routing a connecting CarPlay session to
-/// `FleetCarPlaySceneDelegate`; every other session keeps the configuration
-/// UIKit already chose for it, so the phone's SwiftUI window is untouched.
+/// `FleetCarPlaySceneDelegate`. Every other session gets a fresh
+/// configuration with no delegate class, which SwiftUI fills in with its own
+/// window scene. Handing back `connectingSceneSession.configuration` here
+/// coincided with the app crashing at launch in CI.
 @MainActor
 public final class FleetAppDelegate: NSObject, UIApplicationDelegate {
     public func application(
@@ -71,8 +73,9 @@ public final class FleetAppDelegate: NSObject, UIApplicationDelegate {
         configurationForConnecting connectingSceneSession: UISceneSession,
         options: UIScene.ConnectionOptions
     ) -> UISceneConfiguration {
-        FleetCarPlaySceneDelegate.sceneConfiguration(for: connectingSceneSession.role)
-            ?? connectingSceneSession.configuration
+        let role = connectingSceneSession.role
+        return FleetCarPlaySceneDelegate.sceneConfiguration(for: role)
+            ?? UISceneConfiguration(name: "Default Configuration", sessionRole: role)
     }
 }
 
