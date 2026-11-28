@@ -1,5 +1,7 @@
 import XCTest
+import CarPlay
 import FleetCore
+import FleetUI
 @testable import HermesFleetApp
 
 /// ATS configuration drift guard.
@@ -36,18 +38,16 @@ final class ATSExceptionDriftTests: XCTestCase {
                        "NSAllowsLocalNetworking must stay true for true-LAN gateway connects")
     }
 
-    func testCarPlaySceneIsDeclaredWithItsDelegate() throws {
-        let manifest = try XCTUnwrap(info["UIApplicationSceneManifest"] as? [String: Any],
-                                     "UIApplicationSceneManifest missing from app Info.plist")
-        let configurations = try XCTUnwrap(manifest["UISceneConfigurations"] as? [String: Any])
-        let carPlay = try XCTUnwrap(
-            (configurations["CPTemplateApplicationSceneSessionRoleApplication"] as? [[String: Any]])?.first,
-            "the CarPlay template scene is not declared"
-        )
-        XCTAssertEqual(carPlay["UISceneClassName"] as? String, "CPTemplateApplicationScene")
-        let delegateName = try XCTUnwrap(carPlay["UISceneDelegateClassName"] as? String)
-        XCTAssertNotNil(NSClassFromString(delegateName),
-                        "\(delegateName) must resolve at runtime or CarPlay shows a blank screen")
+    @MainActor
+    func testCarPlaySessionsGetTheCarPlaySceneAndDelegate() throws {
+        let configuration = try XCTUnwrap(
+            FleetCarPlaySceneDelegate.sceneConfiguration(for: .carTemplateApplication),
+            "a connecting CarPlay session must get the CarPlay scene configuration")
+        XCTAssertTrue(configuration.sceneClass == CPTemplateApplicationScene.self)
+        XCTAssertTrue(configuration.delegateClass == FleetCarPlaySceneDelegate.self,
+                      "CarPlay must reach FleetCarPlaySceneDelegate or the car screen stays blank")
+        XCTAssertNil(FleetCarPlaySceneDelegate.sceneConfiguration(for: .windowApplication),
+                     "the phone's own window keeps the configuration UIKit chose for it")
     }
 
     func testDefaultEndpointIsOptionalPublicHTTPS() throws {

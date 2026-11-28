@@ -20,6 +20,8 @@ struct HermesFleetApp: App {
     // before the service graph below is built.
     private let launchSignpost = FleetLaunchSignpostMark()
     @Environment(\.scenePhase) private var scenePhase
+    /// Routes a connecting CarPlay session to the CarPlay voice screen.
+    @UIApplicationDelegateAdaptor(FleetAppDelegate.self) private var appDelegate
     @State private var environment = FleetServiceGraph.sharedEnvironment
     @State private var lockController = FleetServiceGraph.sharedLockController
     // FOS-3 (§12): System/Light/Dark appearance preference applied at the

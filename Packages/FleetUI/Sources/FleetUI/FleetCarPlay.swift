@@ -15,8 +15,9 @@ import UIKit
 // The pure decisions (state titles, buttons, access, which agent) live in
 // FleetCore's CarPlayVoice so they are unit-tested on the host.
 //
-// The CarPlay scene is declared in the app's Info.plist and only connects
-// once Apple grants the voice-based conversation entitlement.
+// The CarPlay scene is declared in the app's Info.plist and also returned
+// from FleetAppDelegate, and only connects once Apple grants the
+// voice-based conversation entitlement.
 
 /// The CarPlay scene delegate named in Info.plist. A stable Objective-C name
 /// keeps the plist independent of the module that defines it.
@@ -42,6 +43,40 @@ public final class FleetCarPlaySceneDelegate: UIResponder, CPTemplateApplication
 
     public func sceneWillResignActive(_ scene: UIScene) {
         FleetCarPlayController.shared.carSceneResignedActive()
+    }
+
+    /// The scene configuration UIKit should use for a connecting session:
+    /// the CarPlay template scene wired to this delegate, or nil for any
+    /// other role (the phone's SwiftUI window keeps its own configuration).
+    /// Returned from the app delegate so the CarPlay scene never depends on
+    /// how Xcode merges the generated Info.plist scene manifest.
+    @MainActor
+    public static func sceneConfiguration(for role: UISceneSession.Role) -> UISceneConfiguration? {
+        guard role == .carTemplateApplication else { return nil }
+        let configuration = UISceneConfiguration(name: "CarPlay", sessionRole: role)
+        configuration.sceneClass = CPTemplateApplicationScene.self
+        configuration.delegateClass = FleetCarPlaySceneDelegate.self
+        return configuration
+    }
+}
+
+/// The app delegate behind the SwiftUI app (`@UIApplicationDelegateAdaptor`).
+/// Its only job is routing a connecting CarPlay session to
+/// `FleetCarPlaySceneDelegate`; every other session keeps the configuration
+/// UIKit already chose for it, so the phone's SwiftUI window is untouched.
+@MainActor
+public final class FleetAppDelegate: NSObject, UIApplicationDelegate {
+    override public init() {
+        super.init()
+    }
+
+    public func application(
+        _ application: UIApplication,
+        configurationForConnecting connectingSceneSession: UISceneSession,
+        options: UIScene.ConnectionOptions
+    ) -> UISceneConfiguration {
+        FleetCarPlaySceneDelegate.sceneConfiguration(for: connectingSceneSession.role)
+            ?? connectingSceneSession.configuration
     }
 }
 
