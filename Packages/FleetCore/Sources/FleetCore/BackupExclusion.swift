@@ -19,6 +19,11 @@ public enum BackupExclusion {
     }
 
     public static func isExcluded(_ url: URL) -> Bool {
-        (try? url.resourceValues(forKeys: [.isExcludedFromBackupKey]))?.isExcludedFromBackup == true
+        // Foundation caches resource values on the URL and, off the main run
+        // loop, can keep serving a stale flag after another URL value for the
+        // same file changed it. Read the file's current state instead.
+        var url = url
+        url.removeAllCachedResourceValues()
+        return (try? url.resourceValues(forKeys: [.isExcludedFromBackupKey]))?.isExcludedFromBackup == true
     }
 }
