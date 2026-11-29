@@ -69,10 +69,6 @@ public enum CarPlayVoiceAction: String, CaseIterable, Sendable {
 /// action for each phase, action titles, and the agent picker rule.
 public enum CarPlayVoiceScreen {
 
-    /// The most agents the picker lists, so the template stays short enough
-    /// to scan while driving.
-    public static let maximumAgentsListed = 12
-
     /// The display spec for a phase.
     public static func spec(for phase: CarPlayVoicePhase) -> CarPlayVoiceStateSpec {
         switch phase {
@@ -140,6 +136,40 @@ public enum CarPlayVoiceScreen {
         CarPlayVoicePhase.allCases.map(spec(for:))
     }
 
+    /// The display spec for a phase, naming the agent the driver talks to when
+    /// known. A nil or blank name gives exactly `spec(for:)`.
+    public static func spec(for phase: CarPlayVoicePhase, agentName: String?) -> CarPlayVoiceStateSpec {
+        let base = spec(for: phase)
+        let name = (agentName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return base }
+        let namedVariants: [String]
+        switch phase {
+        case .connecting:
+            namedVariants = ["Connecting to \(name)"]
+        case .ready:
+            namedVariants = ["Tap Talk to start with \(name)", "Talk to \(name)"]
+        case .listening:
+            namedVariants = ["\(name) is listening"]
+        case .thinking:
+            namedVariants = ["\(name) is thinking"]
+        case .speaking:
+            namedVariants = ["\(name) is speaking"]
+        case .locked, .noAgent, .unavailable:
+            return base
+        }
+        return CarPlayVoiceStateSpec(
+            identifier: base.identifier,
+            titleVariants: namedVariants + base.titleVariants,
+            symbolName: base.symbolName,
+            repeats: base.repeats
+        )
+    }
+
+    /// Every phase's spec for one agent, in `CarPlayVoicePhase.allCases` order.
+    public static func allSpecs(agentName: String?) -> [CarPlayVoiceStateSpec] {
+        CarPlayVoicePhase.allCases.map { spec(for: $0, agentName: agentName) }
+    }
+
     /// The primary button offered in a phase, or `nil` when the phase offers
     /// none (connecting, locked, noAgent).
     public static func primaryAction(for phase: CarPlayVoicePhase) -> CarPlayVoiceAction? {
@@ -185,6 +215,12 @@ public enum CarPlayVoiceScreen {
         case .connecting, .listening, .thinking, .speaking, .locked, .noAgent:
             return false
         }
+    }
+
+    /// Whether the chats picker is shown in a phase: same phases as the agent
+    /// picker, so the driver can pick a chat only when nothing is in progress.
+    public static func showsChatPicker(for phase: CarPlayVoicePhase) -> Bool {
+        showsAgentPicker(for: phase)
     }
 }
 
