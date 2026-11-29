@@ -11,7 +11,9 @@ import UIKit
 //   - voice is the primary mode at launch; the voice control template is the
 //     root and shows status words only, never the reply as text
 //   - the microphone is open only while the voice template is on screen
-//   - at most three templates deep (root + the agent list here)
+//   - at most three templates deep: the voice root, then the machines list,
+//     then one machine's agents (or the voice root, then the chats list)
+//   - lists show names, status words and avatars, never message text
 // The pure decisions (state titles, buttons, access, which agent) live in
 // FleetCore's CarPlayVoice so they are unit-tested on the host.
 //
@@ -91,6 +93,10 @@ public final class FleetCarPlayController {
     private var voiceTemplate: CPVoiceControlTemplate?
     private var conversation: ConversationViewModel?
     private var route: Route?
+    /// The name the voice screen's titles use for the current agent.
+    private var agentName: String?
+    /// The agent name the current voice template was built with.
+    private var voiceTemplateAgentName: String?
     private var phase: CarPlayVoicePhase = .connecting
     private var prepareTask: Task<Void, Never>?
     private var isCarSceneActive = false
@@ -130,6 +136,7 @@ public final class FleetCarPlayController {
             let closing = conversation
             conversation = nil
             route = nil
+            setAgentName(nil)
             show(.locked)
             if let closing {
                 Task { @MainActor in
@@ -148,8 +155,9 @@ public final class FleetCarPlayController {
         self.interfaceController = interfaceController
         isConnected = true
         if #available(iOS 26.4, *) {
-            let template = makeVoiceTemplate()
+            let template = makeVoiceTemplate(agentName: agentName)
             voiceTemplate = template
+            voiceTemplateAgentName = agentName
             interfaceController.setRootTemplate(template, animated: false, completion: nil)
             show(.connecting)
             prepare()
@@ -164,6 +172,8 @@ public final class FleetCarPlayController {
         isConnected = false
         isCarSceneActive = false
         voiceTemplate = nil
+        voiceTemplateAgentName = nil
+        agentName = nil
         interfaceController = nil
         let closing = conversation
         conversation = nil
@@ -216,21 +226,40 @@ public final class FleetCarPlayController {
         await environment.resumeAfterForeground()
         guard isConnected, !Task.isCancelled else { return }
         guard let route = chooseRoute(in: environment) else {
+            setAgentName(nil)
             show(.noAgent)
             return
         }
-        await open(route: route, in: environment)
+        setAgentName(name(of: route, in: environment))
+        show(.connecting)
+        await open(route: route, chat: .latest, in: environment)
     }
 
-    private func open(route: Route, in environment: AppEnvironment) async {
+    /// Which chat with the agent the voice screen opens.
+    private enum ChatChoice {
+        /// The chat the driver last had with the agent, else its newest.
+        case latest
+        /// A fresh chat.
+        case new
+        /// One chat the driver picked from the chats list.
+        case session(String)
+    }
+
+    private func open(route: Route, chat: ChatChoice, in environment: AppEnvironment) async {
         if let previous = conversation {
             conversation = nil
             await previous.endHandsFree()
             previous.teardown()
         }
         self.route = route
+        let sessionID: String?
+        switch chat {
+        case .latest: sessionID = latestSessionID(for: route, in: environment)
+        case .new: sessionID = nil
+        case .session(let id): sessionID = id
+        }
         guard let model = environment.makeConversationViewModel(
-            route: route, sessionID: latestSessionID(for: route, in: environment)) else {
+            route: route, sessionID: sessionID) else {
             show(.unavailable)
             return
         }
@@ -268,6 +297,14 @@ public final class FleetCarPlayController {
 
     private func availableBots(in environment: AppEnvironment) -> [FleetBot] {
         environment.rosterSnapshot?.roster.allBots ?? []
+    }
+
+    private func bot(for route: Route, in environment: AppEnvironment) -> FleetBot? {
+        availableBots(in: environment).first(where: { $0.route == route })
+    }
+
+    private func name(of route: Route, in environment: AppEnvironment) -> String? {
+        bot(for: route, in: environment).map { BotRosterPresentation.displayTitle(for: $0) }
     }
 
     private func recentConversationEntries(in environment: AppEnvironment) -> [FleetContinueIndexStore.Entry] {
@@ -328,38 +365,202 @@ public final class FleetCarPlayController {
         }
     }
 
+    // MARK: Machines, agents and chats
+
+    /// Agents, grouped by machine. With more than one machine the driver
+    /// picks the machine first (voice root, machines, agents: three deep);
+    /// with one machine the agents list comes straight off the voice root.
     private func showAgents() {
         guard let environment, let interfaceController else { return }
-        let bots = Array(availableBots(in: environment).prefix(CarPlayVoiceScreen.maximumAgentsListed))
-        let items: [CPListItem] = bots.map { bot in
-            let gatewayName = environment.gateway(for: bot.gatewayID)?.displayName
-            let item = CPListItem(text: bot.displayName, detailText: gatewayName)
-            let route = bot.route
-            item.handler = { @Sendable _, completion in
-                completion()
-                Task { @MainActor in
-                    await FleetCarPlayController.shared.switchAgent(to: route)
-                }
-            }
-            return item
+        let rows = directoryRows(in: environment)
+        let template: CPListTemplate
+        if CarPlayDirectory.needsMachineLevel(rows) {
+            let items = rows.map { makeMachineItem($0) }
+            template = CPListTemplate(title: "Machines", sections: [CPListSection(items: items)])
+        } else {
+            template = makeAgentsTemplate(title: "Agents", agents: rows.first?.agents ?? [])
         }
-        let list = CPListTemplate(title: "Agents", sections: [CPListSection(items: items)])
-        interfaceController.pushTemplate(list, animated: true, completion: nil)
+        template.emptyViewTitleVariants = ["No agents yet"]
+        template.emptyViewSubtitleVariants = ["Add an agent on your iPhone."]
+        interfaceController.pushTemplate(template, animated: true, completion: nil)
+    }
+
+    private func directoryRows(in environment: AppEnvironment) -> [CarPlayMachineRow] {
+        let machines = environment.gateways.map { gateway in
+            CarPlayMachineInput(
+                id: gateway.id,
+                name: gateway.displayName,
+                isOnline: gateway.connectionState == .connected)
+        }
+        // Hidden agents stay out of the car, unless the driver is already
+        // talking to one.
+        let bots = availableBots(in: environment).filter {
+            $0.botModeMetadata?.hidden != true || $0.route == route
+        }
+        let agents = bots.map { bot in
+            CarPlayAgentInput(
+                route: bot.route,
+                name: BotRosterPresentation.displayTitle(for: bot),
+                isBusy: Self.isBusy(bot))
+        }
+        return CarPlayDirectory.machines(machines, agents: agents, current: route)
+    }
+
+    private static func isBusy(_ bot: FleetBot) -> Bool {
+        switch bot.activity {
+        case .working, .thinking, .usingTool: return true
+        case .waiting, .needsAttention, .idle, .offline, .unknown: return false
+        }
+    }
+
+    private func makeMachineItem(_ row: CarPlayMachineRow) -> CPListItem {
+        let item = CPListItem(
+            text: row.title,
+            detailText: row.detail,
+            image: UIImage(systemName: row.isOnline ? "desktopcomputer" : "powersleep"))
+        item.accessoryType = .disclosureIndicator
+        let title = row.title
+        let agents = row.agents
+        item.handler = { @Sendable _, completion in
+            completion()
+            Task { @MainActor in
+                FleetCarPlayController.shared.showMachine(title: title, agents: agents)
+            }
+        }
+        return item
+    }
+
+    private func showMachine(title: String, agents: [CarPlayAgentRow]) {
+        guard let interfaceController else { return }
+        interfaceController.pushTemplate(
+            makeAgentsTemplate(title: title, agents: agents), animated: true, completion: nil)
+    }
+
+    private func makeAgentsTemplate(title: String, agents: [CarPlayAgentRow]) -> CPListTemplate {
+        let items = agents.map { makeAgentItem($0) }
+        let template = CPListTemplate(title: title, sections: [CPListSection(items: items)])
+        template.emptyViewTitleVariants = ["No agents yet"]
+        return template
+    }
+
+    private func makeAgentItem(_ row: CarPlayAgentRow) -> CPListItem {
+        let agentBot = environment.flatMap { self.bot(for: row.route, in: $0) }
+        let item = CPListItem(text: row.title, detailText: row.detail, image: avatarImage(for: agentBot, route: row.route))
+        item.isEnabled = row.isEnabled
+        let route = row.route
+        item.handler = { @Sendable _, completion in
+            completion()
+            Task { @MainActor in
+                await FleetCarPlayController.shared.switchAgent(to: route)
+            }
+        }
+        // An uploaded avatar the phone hasn't fetched yet fills in when it
+        // arrives; until then the agent shows its generated face.
+        if let bot = agentBot, bot.hasAvatar, let environment,
+           environment.botManagement.avatarDataByRoute[bot.route] == nil {
+            Task { @MainActor [weak self, weak item] in
+                await environment.botManagement.loadAvatar(for: bot)
+                guard let self, let item,
+                      environment.botManagement.avatarDataByRoute[bot.route] != nil,
+                      let image = self.avatarImage(for: bot, route: bot.route) else { return }
+                item.setImage(image)
+            }
+        }
+        return item
     }
 
     private func switchAgent(to route: Route) async {
         guard let environment, let interfaceController else { return }
         interfaceController.popToRootTemplate(animated: true, completion: nil)
         guard route != self.route else { return }
+        setAgentName(name(of: route, in: environment))
         show(.connecting)
-        await open(route: route, in: environment)
+        await open(route: route, chat: .latest, in: environment)
+    }
+
+    /// The current agent's chats: New Chat first, then the most recent.
+    private func showChats() {
+        guard let environment, let interfaceController, let route else { return }
+        let template = CPListTemplate(title: agentName ?? "Chats", sections: chatSections(for: route, in: environment))
+        template.emptyViewTitleVariants = ["No chats yet"]
+        interfaceController.pushTemplate(template, animated: true, completion: nil)
+        // The list opens on what the phone already has, then refreshes.
+        Task { @MainActor [weak self, weak template] in
+            await environment.loadSessions(for: route)
+            guard let self, let template, self.route == route else { return }
+            template.updateSections(self.chatSections(for: route, in: environment))
+        }
+    }
+
+    private func chatSections(for route: Route, in environment: AppEnvironment) -> [CPListSection] {
+        let chats = (environment.sessions(for: route) ?? []).map { session in
+            CarPlayChatInput(
+                sessionID: session.id,
+                title: session.title,
+                lastActive: session.lastActive,
+                startedAt: session.startedAt)
+        }
+        let rows = CarPlayChatList.rows(
+            chats,
+            currentSessionID: conversation?.resolvedSessionID,
+            now: Date().timeIntervalSince1970)
+        let items = rows.map { row in
+            let item = CPListItem(
+                text: row.title,
+                detailText: row.detail,
+                image: UIImage(systemName: row.sessionID == nil ? "plus.bubble" : "bubble.left"))
+            let sessionID = row.sessionID
+            item.handler = { @Sendable _, completion in
+                completion()
+                Task { @MainActor in
+                    await FleetCarPlayController.shared.switchChat(to: sessionID)
+                }
+            }
+            return item
+        }
+        return [CPListSection(items: items)]
+    }
+
+    /// Open a chat with the current agent; nil starts a new one.
+    private func switchChat(to sessionID: String?) async {
+        guard let environment, let interfaceController, let route else { return }
+        interfaceController.popToRootTemplate(animated: true, completion: nil)
+        if let sessionID, sessionID == conversation?.resolvedSessionID { return }
+        show(.connecting)
+        await open(route: route, chat: sessionID.map { .session($0) } ?? .new, in: environment)
+    }
+
+    // MARK: Avatars
+
+    /// The agent's avatar at the car's list-image size: the picture uploaded
+    /// for it when the phone has it, otherwise the same generated face the
+    /// phone's roster shows.
+    private func avatarImage(for bot: FleetBot?, route: Route) -> UIImage? {
+        let size = CPListItem.maximumImageSize
+        let scale = interfaceController?.carTraitCollection.displayScale ?? 2
+        let slug = route.profileSlug.rawValue
+        let uploaded: UIImage? = {
+            guard let bot, bot.hasAvatar,
+                  let data = environment?.botManagement.avatarDataByRoute[route] else { return nil }
+            return BoundedImageDecoder.decode(data, maxDimension: max(size.width, size.height) * max(scale, 1))
+        }()
+        let view = CarPlayAvatarView(
+            uploaded: uploaded,
+            shape: bot?.botModeMetadata?.shape ?? BotAvatarIdentity.defaultShape(forName: slug),
+            seed: slug,
+            tint: BotAvatarAppearanceTint.resolvedTint(
+                metadataHex: bot?.botModeMetadata?.color, identity: route.id))
+            .frame(width: size.width, height: size.height)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = max(scale, 1)
+        return renderer.uiImage
     }
 
     // MARK: Templates
 
     @available(iOS 26.4, *)
-    private func makeVoiceTemplate() -> CPVoiceControlTemplate {
-        let states = CarPlayVoiceScreen.allSpecs.map { spec in
+    private func makeVoiceTemplate(agentName: String?) -> CPVoiceControlTemplate {
+        let states = CarPlayVoiceScreen.allSpecs(agentName: agentName).map { spec in
             CPVoiceControlState(
                 identifier: spec.identifier,
                 titleVariants: spec.titleVariants,
@@ -379,15 +580,37 @@ public final class FleetCarPlayController {
             actions: [])
     }
 
+    /// Record the agent the voice screen talks to. The voice control states'
+    /// titles are fixed when the template is made, so a new name means a new
+    /// root template. Only called with the voice screen at the root.
+    private func setAgentName(_ name: String?) {
+        agentName = name
+        guard #available(iOS 26.4, *), let interfaceController, voiceTemplate != nil,
+              voiceTemplateAgentName != name else { return }
+        let template = makeVoiceTemplate(agentName: name)
+        voiceTemplate = template
+        voiceTemplateAgentName = name
+        interfaceController.setRootTemplate(template, animated: false, completion: nil)
+        show(phase)
+    }
+
     private func show(_ newPhase: CarPlayVoicePhase) {
         phase = newPhase
         guard #available(iOS 26.4, *), let template = voiceTemplate else { return }
-        template.activateVoiceControlState(withIdentifier: CarPlayVoiceScreen.spec(for: newPhase).identifier)
-        template.leadingNavigationBarButtons = CarPlayVoiceScreen.showsAgentPicker(for: newPhase)
-            ? [CPBarButton(title: "Agents") { @Sendable _ in
+        template.activateVoiceControlState(
+            withIdentifier: CarPlayVoiceScreen.spec(for: newPhase, agentName: agentName).identifier)
+        var leading: [CPBarButton] = []
+        if CarPlayVoiceScreen.showsAgentPicker(for: newPhase) {
+            leading.append(CPBarButton(title: "Agents") { @Sendable _ in
                 Task { @MainActor in FleetCarPlayController.shared.showAgents() }
-              }]
-            : []
+            })
+        }
+        if CarPlayVoiceScreen.showsChatPicker(for: newPhase), route != nil {
+            leading.append(CPBarButton(title: "Chats") { @Sendable _ in
+                Task { @MainActor in FleetCarPlayController.shared.showChats() }
+            })
+        }
+        template.leadingNavigationBarButtons = leading
         if let action = CarPlayVoiceScreen.primaryAction(for: newPhase) {
             template.trailingNavigationBarButtons = [
                 CPBarButton(title: CarPlayVoiceScreen.title(for: action)) { @Sendable _ in
@@ -406,6 +629,23 @@ public final class FleetCarPlayController {
     private func releaseConnectionsIfPhoneIsAway() {
         guard !isConnected, phoneScenePhase != .active, let environment else { return }
         environment.beginBackgroundSuspension()
+    }
+}
+
+/// One agent's avatar as the car's list shows it: the uploaded picture in a
+/// circle, else the generated face.
+private struct CarPlayAvatarView: View {
+    let uploaded: UIImage?
+    let shape: String
+    let seed: String
+    let tint: Color
+
+    var body: some View {
+        if let uploaded {
+            Image(uiImage: uploaded).resizable().scaledToFill().clipShape(Circle())
+        } else {
+            BotAvatarFace(shape: shape, seed: seed, tint: tint)
+        }
     }
 }
 #endif
