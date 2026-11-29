@@ -31,6 +31,8 @@ public enum ToolActivityGrouping {
         guard !row.toolIsInFlight else { return false }
         guard row.generationActivity == nil else { return false }
         guard (row.artifacts ?? []).isEmpty else { return false }
+        // A risk-flagged row stays its own row so the warning stays visible.
+        guard row.toolRisk == nil else { return false }
         return true
     }
 

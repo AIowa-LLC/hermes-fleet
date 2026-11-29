@@ -60,6 +60,11 @@ public struct ConversationRow: Identifiable, Equatable, Sendable {
     /// never read as idle. Always false for a row rebuilt from persisted
     /// history (a reload can never observe mid-flight work).
     public var toolIsInFlight: Bool = false
+    /// `tool.output_risk`: the gateway flagged this tool row's OUTPUT as
+    /// risky (possible prompt injection or a leaked secret). Nil = not
+    /// flagged. Only the level is kept, never the finding text. A flagged
+    /// row never folds into a compact tool group, so the warning stays seen.
+    public var toolRisk: ToolOutputRisk?
 
     public init(
         id: String,
@@ -103,7 +108,8 @@ public struct ConversationRow: Identifiable, Equatable, Sendable {
         case .tool:
             speaker = "Tool"
             // Tool rows carry the tool name as `text` and context as `detail`.
-            content = [text, detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+            content = [text, detail, toolRisk?.accessibilityPhrase]
+                .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
         case .status:
             speaker = "Status"
             content = text
@@ -3694,8 +3700,14 @@ public final class ConversationViewModel {
             // Adopt into the header state; the transcript stays clean.
             sessionTitle = title
 
-        case .unknown(_, let rawType, _):
-            appendRow(.init(id: nextRowID(), kind: .system, text: "Unknown event: \(rawType)"))
+        case .toolOutputRisk(_, _, let name, let risk, _, _):
+            markToolRisk(risk, toolName: name)
+
+        case .unknown:
+            // A newer gateway's event this build doesn't model stays out of
+            // the transcript: a raw wire name ("Unknown event: x.y") means
+            // nothing to the reader. The decoder still preserves it.
+            break
         }
     }
 
@@ -3828,6 +3840,29 @@ public final class ConversationViewModel {
     private func finalizeStreamingRow() {
         guard let idx = lastAssistantIndex else { return }
         allRows[idx].isStreaming = false
+    }
+
+    /// `tool.output_risk`: badge the flagged tool row in the CURRENT turn —
+    /// the newest row with that tool name, else the newest tool row when the
+    /// frame names none. A row flagged twice keeps the higher level. A frame
+    /// with no tool row to attach to adds a tool row of its own, so the
+    /// warning is never silently lost.
+    private func markToolRisk(_ risk: ToolOutputRisk, toolName: String?) {
+        let lowerBound = (lastAssistantIndex ?? -1) + 1
+        let name = toolName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let index: Int?
+        if !name.isEmpty {
+            index = allRows[lowerBound...].lastIndex(where: { $0.kind == .tool && $0.text == name })
+        } else {
+            index = allRows[lowerBound...].lastIndex(where: { $0.kind == .tool })
+        }
+        if let index {
+            allRows[index].toolRisk = max(allRows[index].toolRisk ?? risk, risk)
+        } else {
+            var row = ConversationRow(id: nextRowID(), kind: .tool, text: name.isEmpty ? "Tool output" : name)
+            row.toolRisk = risk
+            appendRow(row)
+        }
     }
 
     private func updateLastTool(_ name: String, generating: Bool, progress: String? = nil) -> Int? {

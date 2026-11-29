@@ -88,9 +88,57 @@ public enum ConversationEvent: Hashable, Sendable {
     /// surface). Dismiss the matching prompt ONLY — a withdrawal is never a
     /// denial and must not send any answer.
     case requestCancelled(sessionID: String?, requestID: String, method: String, reason: String, seq: Int? = nil)
+    /// `tool.output_risk` — the gateway classified a tool's OUTPUT as risky
+    /// (possible prompt injection or a leaked secret in what the tool read):
+    /// `{tool_id, name, risk: low|medium|high, findings: [...]}`. Gated
+    /// upstream by `display.tool_progress`. Not turn-terminal; the transcript
+    /// marks the matching tool row instead of printing a line.
+    case toolOutputRisk(sessionID: String, toolID: String?, name: String?, risk: ToolOutputRisk, findingCount: Int, seq: Int? = nil)
     /// Any event type this client does not model — preserved with its raw
     /// wire type so a newer gateway's event is never dropped (spec §5.5).
     case unknown(sessionID: String?, rawType: String, seq: Int? = nil)
+}
+
+/// How risky the gateway judged a tool's output (`tool.output_risk`'s
+/// `risk`). Ordered so a row flagged twice keeps the higher level; an
+/// unrecognised wire value reads as `.medium` (flagged, level unknown).
+public enum ToolOutputRisk: String, Comparable, CaseIterable, Sendable {
+    case low
+    case medium
+    case high
+
+    /// Tolerant decode: case-insensitive, unknown/missing values fall back
+    /// to `.medium` so a flagged output is never shown as harmless.
+    public init(wireValue: String?) {
+        let value = wireValue?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+        self = ToolOutputRisk(rawValue: value) ?? .medium
+    }
+
+    private var rank: Int {
+        switch self {
+        case .low: return 0
+        case .medium: return 1
+        case .high: return 2
+        }
+    }
+
+    public static func < (lhs: ToolOutputRisk, rhs: ToolOutputRisk) -> Bool {
+        lhs.rank < rhs.rank
+    }
+
+    /// Short badge word ("Low risk", "Medium risk", "High risk").
+    public var badgeTitle: String {
+        switch self {
+        case .low: return "Low risk"
+        case .medium: return "Medium risk"
+        case .high: return "High risk"
+        }
+    }
+
+    /// VoiceOver phrase appended to the tool row's label.
+    public var accessibilityPhrase: String {
+        "output flagged as \(rawValue) risk"
+    }
 }
 
 extension ConversationEvent {
@@ -117,6 +165,7 @@ extension ConversationEvent {
         case .sessionTitleUpdate(let sid, _, _): return sid
         case .serverRequest(let request): return request.sessionID
         case .requestCancelled(let sid, _, _, _, _): return sid
+        case .toolOutputRisk(let sid, _, _, _, _, _): return sid
         case .error(let sid, _, _): return sid
         case .unknown(let sid, _, _): return sid
         }
@@ -144,6 +193,7 @@ extension ConversationEvent {
              .approvalRequested(_, _, _, _, _, let seq),
              .sessionTitleUpdate(_, _, let seq),
              .requestCancelled(_, _, _, _, let seq),
+             .toolOutputRisk(_, _, _, _, _, let seq),
              .usageUpdate(_, _, let seq),
              .error(_, _, let seq),
              .unknown(_, _, let seq):
