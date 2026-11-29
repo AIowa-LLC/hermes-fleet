@@ -181,6 +181,23 @@ struct ConversationComposer: View {
                     }
                 }
 
+                // One-tap voice mode: with nothing typed, a waveform button
+                // starts the hands-free back-and-forth (the mic beside it
+                // still dictates into the field). Hidden as soon as there is
+                // something to send, and while voice mode is already on.
+                if showsVoiceModeButton(model) {
+                    ComposerGlyphButton(
+                        systemName: "waveform",
+                        ink: AnyShapeStyle(theme.highlight),
+                        glyphSide: chromeGlyphSide
+                    ) {
+                        Task { await model.startHandsFree() }
+                    }
+                    .accessibilityLabel("Start Voice Mode")
+                    .accessibilityHint("Talk with your agent hands-free. Replies are spoken.")
+                    .accessibilityIdentifier("fleet.conversation.voice-mode")
+                }
+
                 if model.phase == .streaming || model.isStreaming {
                     ComposerStopButton(side: sendButtonSide) {
                         Task { await model.interrupt() }
@@ -196,6 +213,19 @@ struct ConversationComposer: View {
             }
             .modifier(ComposerPillChrome(radius: composerPillRadius))
         }
+    }
+
+    /// The one-tap voice-mode button shows only for an empty, idle composer
+    /// with voice wired up and hands-free voice not already running.
+    private func showsVoiceModeButton(_ model: ConversationViewModel) -> Bool {
+        model.isVoiceAvailable
+            && model.phase == .ready
+            && !model.isStreaming
+            && !model.isListening
+            && !model.isHandsFreeActive
+            && model.pendingAttachments.isEmpty
+            && !model.isUploadingAttachment
+            && composerText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// Compact, touch-friendly skill palette backed entirely by the active

@@ -19,8 +19,8 @@ fi
 
 package=${PWD##*/}
 case "$package" in
-  FleetCore) expected=938 ;;
-  FleetNetworking) expected=804 ;;
+  FleetCore) expected=942 ;;
+  FleetNetworking) expected=807 ;;
   FleetPersistence) expected=74 ;;
   FleetSecurity) expected=68 ;;
   FleetClientKit) expected=52 ;;

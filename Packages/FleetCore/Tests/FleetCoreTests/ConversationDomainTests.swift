@@ -249,4 +249,37 @@ final class ConversationDomainTests: XCTestCase {
         XCTAssertTrue((err.errorDescription ?? "").contains("s1"))
         XCTAssertTrue((err.errorDescription ?? "").contains("40"))
     }
+
+    // MARK: tool.output_risk — ToolOutputRisk vocabulary
+
+    func testToolOutputRiskWireValueIsTolerant() {
+        XCTAssertEqual(ToolOutputRisk(wireValue: "high"), .high)
+        XCTAssertEqual(ToolOutputRisk(wireValue: "HIGH"), .high)
+        XCTAssertEqual(ToolOutputRisk(wireValue: " Low "), .low)
+        XCTAssertEqual(ToolOutputRisk(wireValue: "medium"), .medium)
+        XCTAssertEqual(ToolOutputRisk(wireValue: nil), .medium)
+        XCTAssertEqual(ToolOutputRisk(wireValue: ""), .medium)
+        XCTAssertEqual(ToolOutputRisk(wireValue: "critical"), .medium)
+    }
+
+    func testToolOutputRiskOrdersLowMediumHigh() {
+        XCTAssertTrue(ToolOutputRisk.low < ToolOutputRisk.medium)
+        XCTAssertTrue(ToolOutputRisk.medium < ToolOutputRisk.high)
+        XCTAssertEqual(max(ToolOutputRisk.high, .low), .high)
+    }
+
+    func testToolOutputRiskBadgeWordsAndSpokenPhrase() {
+        XCTAssertEqual(ToolOutputRisk.low.badgeTitle, "Low risk")
+        XCTAssertEqual(ToolOutputRisk.medium.badgeTitle, "Medium risk")
+        XCTAssertEqual(ToolOutputRisk.high.badgeTitle, "High risk")
+        XCTAssertEqual(ToolOutputRisk.high.accessibilityPhrase, "output flagged as high risk")
+    }
+
+    func testToolOutputRiskEventCarriesSessionAndSeqAndIsNotTerminal() {
+        let event = ConversationEvent.toolOutputRisk(
+            sessionID: "s1", toolID: "t1", name: "web_fetch", risk: .high, findingCount: 2, seq: 9)
+        XCTAssertEqual(event.sessionID, "s1")
+        XCTAssertEqual(event.seq, 9)
+        XCTAssertEqual(event.isTurnTerminal, false)
+    }
 }

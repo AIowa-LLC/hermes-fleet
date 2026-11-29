@@ -1735,7 +1735,7 @@ private struct ToolActivityGroupView: View {
                 VStack(alignment: .leading, spacing: FleetTheme.spacingSm) {
                     ForEach(group.rows, id: \.id) { row in
                         if row.kind == .tool {
-                            FleetToolActivityView(title: row.text, detail: row.detail)
+                            FleetToolActivityView(title: row.text, detail: row.detail, risk: row.toolRisk)
                         } else {
                             // An absorbed completed-reasoning aside — same
                             // presentation as an inline assistant Reasoning
@@ -2064,7 +2064,7 @@ private struct ConversationBubbleView: View {
             //
         case .tool:
             VStack(alignment: .leading, spacing: FleetTheme.spacingSm) {
-                FleetToolActivityView(title: row.text, detail: row.detail)
+                FleetToolActivityView(title: row.text, detail: row.detail, risk: row.toolRisk)
                 // Card E: the branded indeterminate animation while the
                 // gateway has VERIFIED an in-flight image_generate call. The
                 // terminal states render nothing here (the artifact slot or

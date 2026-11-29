@@ -382,6 +382,19 @@ public struct GatewayConversationClient: ConversationProviding {
                 usage: GatewayConversationToolingClient.decodeUsage(.object(usageObject)),
                 seq: seq
             )
+        case .toolOutputRisk:
+            // `{tool_id, name, risk: low|medium|high, findings: [...]}`. Only
+            // the level and the finding COUNT are kept: findings can quote
+            // the risky text itself, which must never reach the transcript.
+            let findings = payload["findings"]?.arrayValue?.count ?? 0
+            return .toolOutputRisk(
+                sessionID: sid,
+                toolID: payload["tool_id"]?.stringValue,
+                name: payload["name"]?.stringValue,
+                risk: ToolOutputRisk(wireValue: payload["risk"]?.stringValue),
+                findingCount: findings,
+                seq: seq
+            )
         case .error:
             return .error(sessionID: sid, message: payload["message"]?.stringValue ?? "", seq: seq)
         case .unknown:

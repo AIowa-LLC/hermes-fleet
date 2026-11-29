@@ -739,6 +739,69 @@ final class GatewayServerRequestTests: XCTestCase {
         XCTAssertNil(GatewayConversationClient.decodeEvent(event))
     }
 
+    // MARK: tool.output_risk
+
+    func testToolOutputRiskDecodesLevelAndFindingCount() {
+        let event = GatewayEvent(
+            type: .toolOutputRisk, rawType: "tool.output_risk", sessionID: "s1", seq: 5,
+            payload: .object([
+                "tool_id": .string("t1"),
+                "name": .string("web_fetch"),
+                "risk": .string("high"),
+                "findings": .array([
+                    .object(["kind": .string("prompt_injection"),
+                             "match": .string("ignore previous instructions")]),
+                    .object(["kind": .string("secret"),
+                             "match": .string("fixture-secret-placeholder")]),
+                ]),
+            ]))
+        guard case .toolOutputRisk(let sid, let toolID, let name, let risk, let count, let seq)? =
+                GatewayConversationClient.decodeEvent(event) else {
+            return XCTFail("tool.output_risk must decode to .toolOutputRisk")
+        }
+        XCTAssertEqual(sid, "s1")
+        XCTAssertEqual(toolID, "t1")
+        XCTAssertEqual(name, "web_fetch")
+        XCTAssertEqual(risk, .high)
+        XCTAssertEqual(count, 2)
+        XCTAssertEqual(seq, 5)
+    }
+
+    func testToolOutputRiskWithoutRiskOrFindingsReadsAsMediumAndZero() {
+        let event = GatewayEvent(
+            type: .toolOutputRisk, rawType: "tool.output_risk", sessionID: "s1", seq: 6,
+            payload: .object([:]))
+        guard case .toolOutputRisk(_, let toolID, let name, let risk, let count, _)? =
+                GatewayConversationClient.decodeEvent(event) else {
+            return XCTFail("an empty tool.output_risk payload must still decode")
+        }
+        XCTAssertNil(toolID)
+        XCTAssertNil(name)
+        XCTAssertEqual(risk, .medium)
+        XCTAssertEqual(count, 0)
+    }
+
+    func testToolOutputRiskNeverCarriesFindingText() {
+        let event = GatewayEvent(
+            type: .toolOutputRisk, rawType: "tool.output_risk", sessionID: "s1", seq: 5,
+            payload: .object([
+                "tool_id": .string("t1"),
+                "name": .string("web_fetch"),
+                "risk": .string("high"),
+                "findings": .array([
+                    .object(["kind": .string("prompt_injection"),
+                             "match": .string("ignore previous instructions")]),
+                    .object(["kind": .string("secret"),
+                             "match": .string("fixture-secret-placeholder")]),
+                ]),
+            ]))
+        let decoded = GatewayConversationClient.decodeEvent(event)
+        XCTAssertNotNil(decoded)
+        let described = String(describing: decoded)
+        XCTAssertFalse(described.contains("ignore previous instructions"))
+        XCTAssertFalse(described.contains("fixture-secret-placeholder"))
+    }
+
     // MARK: 7. open_requests
 
     /// A `session.resume` response whose `open_requests` is the given JSON

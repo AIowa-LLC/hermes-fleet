@@ -36,6 +36,10 @@ public struct GatewayEvent: Sendable, Hashable {
         /// open server→client request (P0.1). Clears the matching prompt
         /// only; never a denial.
         case requestCancel = "request.cancel"
+        /// `tool.output_risk {tool_id, name, risk, findings}` — the gateway
+        /// flagged a tool's output as risky (prompt-injection / secret
+        /// findings). The transcript badges the matching tool row.
+        case toolOutputRisk = "tool.output_risk"
         case error = "error"
 
         /// Unknown event types are preserved for forward compatibility and
