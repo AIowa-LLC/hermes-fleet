@@ -223,6 +223,7 @@ public struct FleetSettingsSecurityView: View {
     /// and a counter that forces the toggle to re-render to its real value.
     @State private var lockNotice: String?
     @State private var toggleRefresh = 0
+    @State private var carPlayNotice: String?
 
     public init(controller: AppLockController) {
         self.controller = controller
@@ -258,6 +259,31 @@ public struct FleetSettingsSecurityView: View {
                     .foregroundStyle(theme.textSecondary)
             }
 
+            if controller.isEnabled {
+                Section {
+                    Toggle(isOn: Binding(
+                        get: { _ = toggleRefresh; return controller.allowsCarPlayWhileLocked },
+                        set: { newValue in Task { await applyCarPlayToggle(newValue) } }
+                    )) {
+                        Label("CarPlay While Locked", systemImage: "car")
+                            .foregroundStyle(theme.textPrimary)
+                    }
+                    .disabled(controller.isVerifyingSetting)
+                    .accessibilityIdentifier("fleet.settings.carplay-while-locked.toggle")
+                    if let carPlayNotice {
+                        Text(carPlayNotice)
+                            .font(.caption)
+                            .foregroundStyle(FleetTheme.statusNeedsIntervention)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("fleet.settings.carplay-while-locked.notice")
+                    }
+                } footer: {
+                    Text("App Lock locks Hermes Fleet whenever your iPhone leaves the app, "
+                         + "which is how it sits in a car. Turn this on to talk to your agent "
+                         + "in CarPlay anyway. Replies in the car are spoken, never shown.")
+                        .foregroundStyle(theme.textSecondary)
+                }
+            }
         }
         .scrollContentBackground(.hidden)
         .background(theme.background.ignoresSafeArea())
@@ -274,6 +300,19 @@ public struct FleetSettingsSecurityView: View {
         let result = await controller.requestSetEnabled(enabled)
         if let message = PresenceFeedback.message(for: result, action: .turnOffAppLock) {
             lockNotice = message
+            AccessibilityNotification.Announcement(message).post()
+        }
+        toggleRefresh += 1
+    }
+
+    /// Turning CarPlay-while-locked on needs a fresh presence check; a
+    /// cancelled or failed check leaves it off and says so inline.
+    @MainActor
+    private func applyCarPlayToggle(_ allowed: Bool) async {
+        carPlayNotice = nil
+        let result = await controller.requestSetCarPlayWhileLocked(allowed)
+        if let message = PresenceFeedback.message(for: result, action: .allowCarPlayWhileLocked) {
+            carPlayNotice = message
             AccessibilityNotification.Announcement(message).post()
         }
         toggleRefresh += 1

@@ -122,6 +122,14 @@ public final class AppLockController {
     /// (non-secret preference — deliberately NOT Keychain).
     public private(set) var isEnabled: Bool
 
+    /// Whether CarPlay voice may reach the agent while App Lock has the app
+    /// locked (default OFF). App Lock re-locks the moment the iPhone leaves
+    /// the foreground, which is how a phone sits in a car, so without this
+    /// CarPlay voice only works with App Lock off or the app unlocked.
+    /// Turning it on needs a fresh presence check; replies in CarPlay are
+    /// spoken only, never shown as text.
+    public private(set) var allowsCarPlayWhileLocked: Bool
+
     /// Effective gating decision for the current mode + setting.
     public var shouldLock: Bool {
         switch mode {
@@ -172,6 +180,7 @@ public final class AppLockController {
         } else {
             self.isEnabled = defaults.bool(forKey: defaultsKey)
         }
+        self.allowsCarPlayWhileLocked = defaults.bool(forKey: Self.carPlayWhileLockedKey(for: defaultsKey))
         self.state = (mode == .disabled || (mode == .followSetting && !isEnabled))
             ? .unlocked
             : .locked
@@ -221,6 +230,44 @@ public final class AppLockController {
         guard result == .verified else { return result }
         setEnabled(false)
         return .verified
+    }
+
+    /// The Settings entry point for CarPlay while locked. Turning it OFF
+    /// needs no check; turning it ON while App Lock is on requires a fresh
+    /// user-presence check and changes nothing unless it is verified.
+    public func requestSetCarPlayWhileLocked(_ allowed: Bool) async -> PresenceResult {
+        guard allowed else {
+            setCarPlayWhileLocked(false)
+            return .verified
+        }
+        guard !allowsCarPlayWhileLocked else { return .verified }
+        guard shouldLock else {
+            setCarPlayWhileLocked(true)
+            return .verified
+        }
+        guard !isVerifyingSetting else { return .cancelled }
+        isVerifyingSetting = true
+        defer { isVerifyingSetting = false }
+        let intent = settingIntent
+        let result = await auth.verifyPresence(.allowCarPlayWhileLocked)
+        guard settingIntent == intent else { return .cancelled }
+        guard result == .verified else { return result }
+        setCarPlayWhileLocked(true)
+        return .verified
+    }
+
+    private func setCarPlayWhileLocked(_ allowed: Bool) {
+        settingIntent += 1
+        allowsCarPlayWhileLocked = allowed
+        defaults.set(allowed, forKey: Self.carPlayWhileLockedKey(for: defaultsKey))
+    }
+
+    /// Whether CarPlay voice may run right now under App Lock.
+    public var allowsCarPlayVoice: Bool {
+        CarPlayAccessPolicy.allowsVoice(
+            appLockEnabled: shouldLock,
+            isUnlocked: state == .unlocked,
+            allowWhileLocked: allowsCarPlayWhileLocked)
     }
 
     // MARK: Scene phase
@@ -335,6 +382,12 @@ public final class AppLockController {
     /// Persisted-setting key for the in-app App Lock toggle (UserDefaults,
     /// non-secret preference — the lock gates UI only, never Keychain).
     public static let defaultsKey = "fleet.appLock.enabled"
+
+    /// The CarPlay-while-locked key sits beside the App Lock key, so a test
+    /// controller with its own App Lock key never shares this setting.
+    static func carPlayWhileLockedKey(for appLockKey: String) -> String {
+        appLockKey + ".carPlayWhileLocked"
+    }
 
     private static let reason = "Unlock Hermes Fleet"
 }

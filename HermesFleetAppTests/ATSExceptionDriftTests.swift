@@ -1,5 +1,7 @@
 import XCTest
+import CarPlay
 import FleetCore
+import FleetUI
 @testable import HermesFleetApp
 
 /// ATS configuration drift guard.
@@ -34,6 +36,18 @@ final class ATSExceptionDriftTests: XCTestCase {
                                 "NSAppTransportSecurity missing from app Info.plist")
         XCTAssertEqual(ats["NSAllowsLocalNetworking"] as? Bool, true,
                        "NSAllowsLocalNetworking must stay true for true-LAN gateway connects")
+    }
+
+    @MainActor
+    func testCarPlaySessionsGetTheCarPlaySceneAndDelegate() throws {
+        let configuration = try XCTUnwrap(
+            FleetCarPlaySceneDelegate.sceneConfiguration(for: .carTemplateApplication),
+            "a connecting CarPlay session must get the CarPlay scene configuration")
+        XCTAssertTrue(configuration.sceneClass == CPTemplateApplicationScene.self)
+        XCTAssertTrue(configuration.delegateClass == FleetCarPlaySceneDelegate.self,
+                      "CarPlay must reach FleetCarPlaySceneDelegate or the car screen stays blank")
+        XCTAssertNil(FleetCarPlaySceneDelegate.sceneConfiguration(for: .windowApplication),
+                     "the phone's own window keeps the configuration UIKit chose for it")
     }
 
     func testDefaultEndpointIsOptionalPublicHTTPS() throws {

@@ -416,6 +416,59 @@ final class AppLockControllerTests: XCTestCase {
         XCTAssertEqual(presence.presenceChecks, 0)
     }
 
+    // MARK: - CarPlay while locked (opt-in, presence to turn on)
+
+    func testCarPlayWhileLockedDefaultsOffAndKeepsVoiceLocked() {
+        let controller = makeEnabledController(.success)
+        XCTAssertFalse(controller.allowsCarPlayWhileLocked)
+        XCTAssertEqual(controller.state, .locked)
+        XCTAssertFalse(controller.allowsCarPlayVoice, "a locked app keeps CarPlay voice off by default")
+    }
+
+    func testAllowingCarPlayWhileLockedRequiresPresenceAndApplies() async {
+        let presence = ScriptedPresence.success
+        let controller = makeEnabledController(presence)
+        let result = await controller.requestSetCarPlayWhileLocked(true)
+        XCTAssertEqual(result, .verified)
+        XCTAssertTrue(controller.allowsCarPlayWhileLocked)
+        XCTAssertTrue(controller.allowsCarPlayVoice)
+        XCTAssertEqual(controller.state, .locked, "allowing CarPlay never unlocks the phone UI")
+        XCTAssertEqual(presence.presenceChecks, 1)
+        XCTAssertEqual(presence.reasons, ["Allow CarPlay while Hermes Fleet is locked"])
+    }
+
+    func testAllowingCarPlayWhileLockedCancelledOrFailedChangesNothing() async {
+        for (outcome, expected) in [(PresenceOutcome.cancelled, PresenceResult.cancelled),
+                                    (.failed, .failed), (.passcodeNotSet, .passcodeNotSet)] {
+            let presence = ScriptedPresence(biometrics: outcome)
+            let controller = makeEnabledController(presence)
+            let result = await controller.requestSetCarPlayWhileLocked(true)
+            XCTAssertEqual(result, expected)
+            XCTAssertFalse(controller.allowsCarPlayWhileLocked, "\(outcome)")
+            XCTAssertFalse(controller.allowsCarPlayVoice, "\(outcome)")
+            XCTAssertEqual(presence.presenceChecks, 1)
+        }
+    }
+
+    func testTurningCarPlayWhileLockedOffNeverInvokesPresence() async {
+        let presence = ScriptedPresence.success
+        let controller = makeEnabledController(presence)
+        _ = await controller.requestSetCarPlayWhileLocked(true)
+        let result = await controller.requestSetCarPlayWhileLocked(false)
+        XCTAssertEqual(result, .verified)
+        XCTAssertFalse(controller.allowsCarPlayWhileLocked)
+        XCTAssertFalse(controller.allowsCarPlayVoice)
+        XCTAssertEqual(presence.presenceChecks, 1, "only the turn-on asked for presence")
+    }
+
+    func testCarPlayVoiceIsAllowedWhenAppLockIsOff() {
+        let presence = ScriptedPresence(biometrics: .failed)
+        let controller = makeEnabledController(presence)
+        controller.setEnabled(false)
+        XCTAssertTrue(controller.allowsCarPlayVoice)
+        XCTAssertEqual(presence.presenceChecks, 0)
+    }
+
     // MARK: - Keychain reads are NOT gated (structural invariant)
 
     func testLockControllerNeverTouchesKeychain() {
