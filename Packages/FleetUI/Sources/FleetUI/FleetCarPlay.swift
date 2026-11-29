@@ -136,8 +136,8 @@ public final class FleetCarPlayController {
             let closing = conversation
             conversation = nil
             route = nil
-            setAgentName(nil)
             show(.locked)
+            setAgentName(nil)
             if let closing {
                 Task { @MainActor in
                     await closing.endHandsFree()
