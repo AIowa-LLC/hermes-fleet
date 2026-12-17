@@ -2295,6 +2295,32 @@ public final class AppEnvironment {
         reconnectRetryTasks[id] = nil
     }
 
+    /// Speed batch: the device's network path changed (Wi-Fi to cellular, a
+    /// dead hotspot coming back). A gateway that is waiting out its backoff,
+    /// or that already failed, is retried now with a fresh budget instead of
+    /// sitting on "Reconnecting" for up to the 30 s steady-probe interval.
+    /// Connected gateways are left alone: their transport's liveness watch
+    /// already replaces a socket that went quiet. Same gates as every other
+    /// recovery path (foreground, not suspended, still intended).
+    public func networkPathDidChange() async {
+        guard foregroundRecoveryAllowed, !connectionsSuspended, !Task.isCancelled else { return }
+        let waiting = gateways.map(\.id).filter { id in
+            guard connectionIntent.isIntended(id),
+                  !gatewayRemovalInProgress.contains(id) else { return false }
+            if reconnectRetryTasks[id] != nil { return true }
+            if case .failed = connectionStates[id] { return true }
+            return false
+        }
+        guard !waiting.isEmpty else { return }
+        await withTaskGroup(of: Void.self) { group in
+            for id in waiting {
+                group.addTask { @MainActor [weak self] in
+                    await self?.connect(to: id)
+                }
+            }
+        }
+    }
+
     #if DEBUG
     /// Test hook: attempts spent in the current backoff budget.
     public func reconnectAttemptsForTesting(_ id: GatewayID) -> Int { reconnectBackoffs[id]?.attempts ?? 0 }
@@ -2450,20 +2476,34 @@ public final class AppEnvironment {
             connectionIntent.prune(to: [])
             return
         }
-        for gateway in gateways where connectionIntent.isIntended(gateway.id) {
-            guard !Task.isCancelled, foregroundRecoveryAllowed, !connectionsSuspended else { return }
-            guard gateways.contains(where: { $0.id == gateway.id }) else { continue }
-            if connectionStates[gateway.id] == .connected || connectionStates[gateway.id] == .connecting {
-                continue
+        // Speed batch: gateways restore side by side instead of one after
+        // another, so a fleet of N machines waits for the slowest handshake,
+        // not the sum of all of them. Each gateway's restore is independent
+        // (its own intent, backoff and generation fence), and the call still
+        // returns only once every restore has settled.
+        let intended = gateways.map(\.id).filter { connectionIntent.isIntended($0) }
+        await withTaskGroup(of: Void.self) { group in
+            for id in intended {
+                group.addTask { @MainActor [weak self] in
+                    await self?.restoreIntendedConnection(id)
+                }
             }
-            if let connection = activeConnections[gateway.id], !connection.status.isReachable {
-                await connection.disconnect()
-                activeConnections[gateway.id] = nil
-            }
-            // A foreground restore is an explicit fresh start for the budget.
-            resetReconnectBackoff(for: gateway.id)
-            await connect(to: gateway.id)
         }
+    }
+
+    private func restoreIntendedConnection(_ id: GatewayID) async {
+        guard !Task.isCancelled, foregroundRecoveryAllowed, !connectionsSuspended else { return }
+        guard gateways.contains(where: { $0.id == id }) else { return }
+        if connectionStates[id] == .connected || connectionStates[id] == .connecting {
+            return
+        }
+        if let connection = activeConnections[id], !connection.status.isReachable {
+            await connection.disconnect()
+            activeConnections[id] = nil
+        }
+        // A foreground restore is an explicit fresh start for the budget.
+        resetReconnectBackoff(for: id)
+        await connect(to: id)
     }
 
     /// Background teardown boundary. Drafts are flushed before the protected
@@ -2526,6 +2566,9 @@ public final class AppEnvironment {
     }
 
     private func performForegroundResume(generation: UInt64) async {
+        // Speed batch: `foreground.resume` — back on screen to gateways
+        // restored and chats refreshed. An early return closes it cancelled.
+        let resumeInterval = signposts.begin(.foregroundResume)
         if let backgroundTeardownTask {
             await backgroundTeardownTask.value
         }
@@ -2562,6 +2605,7 @@ public final class AppEnvironment {
             invalidateSessions(for: route)
         }
         await refreshSessions(routes: Array(routes), force: true)
+        resumeInterval.end(variant: .live)
     }
 
     private func invalidateConnectionAttempt(for id: GatewayID) {

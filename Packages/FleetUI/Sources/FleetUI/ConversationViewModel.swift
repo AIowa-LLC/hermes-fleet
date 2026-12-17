@@ -209,6 +209,26 @@ public final class ConversationViewModel {
     /// The authoritative, full history lives in `allRows` (and the persisted
     /// cache), so capping the window never loses history.
     public var transcript: [ConversationRow] {
+        // Speed batch: the view reads `transcript` ~20 times per SwiftUI pass
+        // (grouping, rhythm, follow, find, per-bubble action policies), and a
+        // streamed token used to pay for every one of those projections. The
+        // projection is now built once per change of its inputs and cached.
+        // Reading the tracked inputs first keeps SwiftUI observing them, so a
+        // cache hit still invalidates the view exactly as before.
+        _ = allRows.count
+        _ = isPagedHistory
+        _ = reactionsByRowID.count
+        if let transcriptCache { return transcriptCache }
+        let rows = buildTranscript()
+        transcriptCache = rows
+        return rows
+    }
+
+    /// Cached `transcript` projection. Cleared whenever an input changes
+    /// (`allRows`, `isPagedHistory`, `reactionsByRowID`, `citationsByRowID`).
+    @ObservationIgnored private var transcriptCache: [ConversationRow]?
+
+    private func buildTranscript() -> [ConversationRow] {
         // #188: a paged transcript shows everything the user has loaded. The
         // cap would otherwise trim the older pages they just asked for (and
         // any live rows appended after them); the loaded set is bounded by
@@ -248,14 +268,18 @@ public final class ConversationViewModel {
     /// R10-T2: reactions per transcript row id — rendered under the bubbles.
     /// Sources: history-carried `display_metadata.reactions` (durable rows)
     /// and post-`message.react` server truth / optimistic updates.
-    public private(set) var reactionsByRowID: [String: MessageReactionsSnapshot] = [:]
+    public private(set) var reactionsByRowID: [String: MessageReactionsSnapshot] = [:] {
+        didSet { transcriptCache = nil }
+    }
 
     // MARK: Card D — generated-image artifacts (inline media)
 
     /// Citations declared by each TOOL row (row id → citations). Drives the
     /// prose-echo de-dupe for the row's turn: once a generation succeeded the
     /// model's restated path/URL is a duplicate of the artifact slot.
-    @ObservationIgnored private var citationsByRowID: [String: [GeneratedImageCitation]] = [:]
+    @ObservationIgnored private var citationsByRowID: [String: [GeneratedImageCitation]] = [:] {
+        didSet { transcriptCache = nil }
+    }
     /// Observed-artifact sink (composition root wires the device-local
     /// library). Called once per NEW (gateway, path) citation — replayed
     /// frames never re-record the same identity.
@@ -362,7 +386,9 @@ public final class ConversationViewModel {
     /// #188: the transcript is PAGED (newest-first over REST) because the chat
     /// is too long for `session.history`. Stays true for the open session;
     /// every authoritative refetch then goes through the pager.
-    public private(set) var isPagedHistory = false
+    public private(set) var isPagedHistory = false {
+        didSet { transcriptCache = nil }
+    }
     /// #188: older rows exist beyond the loaded window (paged mode only).
     public private(set) var hasOlderHistory = false
     /// #188: an older-page request is in flight (guards concurrent loads).
@@ -594,6 +620,9 @@ public final class ConversationViewModel {
     /// empty). Ends exactly once; a VM released first closes it as cancelled.
     @ObservationIgnored public var signposts: FleetSignposts = .shared
     @ObservationIgnored private var transcriptOpenInterval: FleetSignpostToken?
+    /// Speed batch: `stream.first-token` — prompt submitted to the first reply
+    /// text on screen. Ends at the first delta (or the turn settling).
+    @ObservationIgnored private var firstTokenInterval: FleetSignpostToken?
     /// Generation of the newest conversation recovery operation
     /// (t_e77c614c). Bumped when `reconnect()` / `reauthenticate()` /
     /// `recoverGap()` starts; an in-flight operation whose captured token no
@@ -622,7 +651,9 @@ public final class ConversationViewModel {
     nonisolated(unsafe) private var openWatchdog: Task<Void, Never>?
     /// Authoritative transcript history — unbounded, persisted to the cache
     /// (P2-8). The public `transcript` is a capped display window over this.
-    private var allRows: [ConversationRow] = []
+    private var allRows: [ConversationRow] = [] {
+        didSet { transcriptCache = nil }
+    }
     /// Changes whenever a new local or streamed transcript row lands. An
     /// empty history snapshot that was already in flight must not erase rows
     /// submitted/streamed after that snapshot began.
@@ -1714,6 +1745,8 @@ public final class ConversationViewModel {
         // Turn clock: starts at submit — the user waits from HERE, through
         // tools/reasoning, until the turn completes.
         turnStartedAt = Date()
+        firstTokenInterval?.end(.cancelled)
+        firstTokenInterval = signposts.begin(.firstToken)
         let sendStartedAt = ContinuousClock.now
         SessionLifecycleLog.sendStarted()
         do {
@@ -1735,6 +1768,8 @@ public final class ConversationViewModel {
                 // gated on `!isWorking` stays disabled).
                 turnStartedAt = nil
                 phase = .ready
+                firstTokenInterval?.end(.cancelled)
+                firstTokenInterval = nil
                 return true
             }
         } catch {
@@ -1747,6 +1782,8 @@ public final class ConversationViewModel {
                 durationMs: SessionLifecycleLog.milliseconds(since: sendStartedAt))
             classifyTurnFailure(error)
             turnStartedAt = nil
+            firstTokenInterval?.end(after: error)
+            firstTokenInterval = nil
             return false
         }
         return true
@@ -2144,11 +2181,17 @@ public final class ConversationViewModel {
             await voice.stopTranscribing()
             return
         }
+        // Speed batch: `voice.listen-ready` — mic tap to capture starting.
+        let listenReady = signposts.begin(.voiceListenReady)
         let status = await voice.requestAuthorization()
         isVoiceDenied = (status == .denied)
-        guard status == .authorized else { return }
+        guard status == .authorized else {
+            listenReady.end(.cancelled)
+            return
+        }
         voiceError = nil
         isListening = true
+        listenReady.end(variant: .live)
         micTask = Task { [weak self] in
             guard let self else { return }
             do {
@@ -2279,9 +2322,14 @@ public final class ConversationViewModel {
             await voice.stopTranscribing()
             await micTask?.value
         }
+        let listenReady = signposts.begin(.voiceListenReady)
         let status = await voice.requestAuthorization()
         isVoiceDenied = (status == .denied)
-        guard status == .authorized else { return }
+        guard status == .authorized else {
+            listenReady.end(.cancelled)
+            return
+        }
+        defer { listenReady.end(variant: .live) }
         voiceError = nil
         voiceModeBeforeHandsFree = isVoiceModeEnabled
         isVoiceModeEnabled = true
@@ -3522,6 +3570,10 @@ public final class ConversationViewModel {
 
         case .messageDelta(_, let text, _, _):
             appendToAssistant(text)
+            if let firstTokenInterval {
+                firstTokenInterval.end(variant: .live)
+                self.firstTokenInterval = nil
+            }
             if isVoiceModeEnabled && handsFreePhase != .listening {
                 // Speak the reply as it streams, one whole sentence at a
                 // time (never word fragments, never markdown symbols).
@@ -3544,6 +3596,9 @@ public final class ConversationViewModel {
 
         case .messageComplete(_, let text, let status, let error, _):
             let isError = status == "error" || error != nil
+            // A reply that arrived whole (no deltas) still ends the interval.
+            firstTokenInterval?.end(isError ? .failed : .completed, variant: .live)
+            firstTokenInterval = nil
             if let idx = lastAssistantIndex {
                 allRows[idx].text = text.isEmpty ? allRows[idx].text : text
                 allRows[idx].isStreaming = false
