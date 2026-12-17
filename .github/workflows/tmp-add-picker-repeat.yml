@@ -36,18 +36,38 @@ jobs:
         run: |
           simulator_id="$(bash scripts/lane_simulator.sh ensure iphone --boot)"
           xcrun simctl bootstatus "$simulator_id" -b
-      - name: Run the Add picker test 8 times
+      - name: Run the Add picker test 4 times
         timeout-minutes: 100
         run: |
           pass=0; fail=0
-          for i in 1 2 3 4 5 6 7 8; do
-            echo "=== repeat $i ==="
-            if bash scripts/c1_ui_matrix.sh --tests "R10AttachmentTray/testAddActionsPresentAndCanReopenSystemPickers" > "$RUNNER_TEMP/repeat_$i.log" 2>&1; then
-              pass=$((pass+1))
-            else
-              fail=$((fail+1))
-            fi
-            grep -E "PASS  UI|FAIL  UI|FLAKE_RECOVERED|error:|Test Case .*(passed|failed)" "$RUNNER_TEMP/repeat_$i.log" | cut -c1-1500
+          for i in 1 2 3 4; do
+            echo "=== repeat $i $(date -u +%H:%M:%S) ==="
+            root="$RUNNER_TEMP/repeat_$i"; mkdir -p "$root"
+            HERMES_FLEET_UI_RESULTS_ROOT="$root" bash scripts/c1_ui_matrix.sh \
+              --tests "R10AttachmentTray/testAddActionsPresentAndCanReopenSystemPickers" \
+              > "$RUNNER_TEMP/repeat_$i.log" 2>&1 &
+            pid=$!; waited=0; stalled=0
+            while kill -0 "$pid" 2>/dev/null; do
+              sleep 30; waited=$((waited+30))
+              if [ $((waited % 300)) -eq 0 ]; then
+                echo "--- $(date -u +%H:%M:%S) still running after ${waited}s; newest files:"
+                ls -lt "$root" | head -6
+                tail -3 "$RUNNER_TEMP/repeat_$i.log"
+                newest=$(ls -t "$root"/*.log 2>/dev/null | head -1)
+                [ -n "$newest" ] && { echo "--- tail of $newest"; tail -15 "$newest" | cut -c1-400; }
+              fi
+              if [ "$waited" -ge 1500 ]; then
+                stalled=1; echo "--- STALLED after ${waited}s; processes:"
+                ps -Ao pid,etime,%cpu,command | grep -E "xcodebuild|swift-frontend|XCTRunner|HermesFleet|simctl" | grep -v grep | cut -c1-250 | head -30
+                for log in "$root"/*.log; do echo "--- tail of $log"; tail -40 "$log" | cut -c1-400; done
+                kill -TERM "$pid" 2>/dev/null; pkill -TERM -f xcodebuild || true
+                break
+              fi
+            done
+            wait "$pid" 2>/dev/null; rc=$?
+            if [ "$stalled" -eq 0 ] && [ "$rc" -eq 0 ]; then pass=$((pass+1)); else fail=$((fail+1)); fi
+            grep -E "PASS  UI|FAIL  UI|FLAKE_RECOVERED|error:|Test Case .*(passed|failed)|UI-MATRIX" "$RUNNER_TEMP/repeat_$i.log" | cut -c1-2000
+            [ "$stalled" -eq 1 ] && break
           done
           echo "REPEAT SUMMARY lane=${{ matrix.lane }} pass=$pass fail=$fail"
           [ "$fail" -eq 0 ]
