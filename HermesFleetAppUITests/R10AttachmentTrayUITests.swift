@@ -93,7 +93,17 @@ final class R10AttachmentTrayUITests: XCTestCase {
             hierarchy.lifetime = .keepAlways
             activity.add(hierarchy)
         }
-        XCTFail("\(pickerName) picker should dismiss Add and expose a Cancel control within 20 seconds")
+        // Name the state in the failure line itself, so the CI log says which
+        // step stalled even when the result bundle can't be downloaded.
+        let state = [
+            "addActionStillShown=\(selectedAction.exists)",
+            "filesBrowser=\(filesBrowser.exists)",
+            "filesCancel=\(filesCloseButton.exists)",
+            "photosBar=\(photosPickerNavigationBar.exists)",
+            "photosCancel=\(photoCancelButton.exists)",
+            "photosCancelHittable=\(photoCancelButton.exists && photoCancelButton.isHittable)",
+        ].joined(separator: " ")
+        XCTFail("\(pickerName) picker should dismiss Add and expose a Cancel control within 20 seconds [\(state)]")
         return pickerName == "File" ? filesCloseButton : photoCancelButton
     }
 

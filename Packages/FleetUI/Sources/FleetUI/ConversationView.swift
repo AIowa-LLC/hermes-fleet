@@ -434,11 +434,11 @@ public struct ConversationView: View {
         // dismiss it before a nested presentation request is delivered.
         .confirmationDialog("Add to message", isPresented: $showingAddActions, titleVisibility: .visible) {
             Button("Photo…", systemImage: "photo") {
-                pendingAddPresentation = .photo
+                requestAddPresentation(.photo)
             }
             .accessibilityIdentifier("fleet.conversation.attach.photo")
             Button("File or PDF…", systemImage: "doc") {
-                pendingAddPresentation = .file
+                requestAddPresentation(.file)
             }
             .accessibilityIdentifier("fleet.conversation.attach.file")
             let previousPrompts = model.transcript
@@ -552,22 +552,38 @@ public struct ConversationView: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: showingJumpToLatest)
     }
 
+    /// Record the Add dialog's choice. SwiftUI may report the dialog closed
+    /// before or after it runs the button's action, so the action also starts
+    /// the hand-off when the dialog has already closed.
+    private func requestAddPresentation(_ presentation: PendingAddPresentation) {
+        pendingAddPresentation = presentation
+        if !showingAddActions { presentPendingAddPresentation() }
+    }
+
     /// Consume the attachment action only after the Add dialog has closed.
     /// Keeping this as pending state avoids competing system presentations;
     /// disappearance or backgrounding clears it before a picker can appear.
+    /// The picker is requested only once UIKit has finished animating the
+    /// dialog away: a request made mid-dismissal is silently dropped, which
+    /// left Add's Photo… and File or PDF… doing nothing now and then.
     private func presentPendingAddPresentation() {
         guard scenePhase == .active else {
             pendingAddPresentation = nil
             return
         }
-        guard let pending = pendingAddPresentation else { return }
-        pendingAddPresentation = nil
-        switch pending {
-        case .photo:
-            selectedPhoto = nil
-            showingPhotoPicker = true
-        case .file:
-            showingFileImporter = true
+        guard pendingAddPresentation != nil else { return }
+        Task { @MainActor in
+            await SystemPresentationGate.waitUntilIdle()
+            // Backgrounding or leaving the chat clears the pending choice.
+            guard !showingAddActions, let pending = pendingAddPresentation else { return }
+            pendingAddPresentation = nil
+            switch pending {
+            case .photo:
+                selectedPhoto = nil
+                showingPhotoPicker = true
+            case .file:
+                showingFileImporter = true
+            }
         }
     }
 
