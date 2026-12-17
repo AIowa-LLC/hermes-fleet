@@ -39,8 +39,34 @@ XC=(-project HermesFleetApp.xcodeproj -scheme HermesFleetApp \
     -resultBundlePath "$UNIT_RESULT")
 
 printf '\n=== xcodebuild UNIT tests (HermesFleetAppTests) ===\n'
-if xcodebuild "${XC[@]}" -only-testing:HermesFleetAppTests \
-    build test >"$UNIT_LOG" 2>&1; then
+# Stop short of the CI job limit (40 minutes) so a stalled run fails with
+# its evidence in the job log. A job cancelled at its own limit keeps no
+# log at all, which hides the test that stalled.
+UNIT_WALL_SECONDS="${HERMES_FLEET_UNIT_WALL_SECONDS:-1920}"
+xcodebuild "${XC[@]}" -only-testing:HermesFleetAppTests \
+    build test >"$UNIT_LOG" 2>&1 &
+UNIT_PID=$!
+UNIT_WAITED=0
+while kill -0 "$UNIT_PID" 2>/dev/null; do
+  if [ "$UNIT_WAITED" -ge "$UNIT_WALL_SECONDS" ]; then
+    printf 'FAIL  xcodebuild UNIT tests (HermesFleetAppTests) STALLED: no result after %ss\n' "$UNIT_WAITED"
+    printf '  last tests started:\n'
+    grep -E "Test Case '.*' started" "$UNIT_LOG" | tail -5 || true
+    printf '  last log lines:\n'
+    tail -30 "$UNIT_LOG" || true
+    # Where the test host is stuck, when it is still alive.
+    for host in $(pgrep -f 'HermesFleetApp.app/HermesFleetApp' 2>/dev/null); do
+      printf '  test host %s main thread:\n' "$host"
+      sample "$host" 2 2>/dev/null | sed -n '/Call graph:/,/^$/p' | head -80 || true
+    done
+    kill -TERM "$UNIT_PID" 2>/dev/null || true
+    wait "$UNIT_PID" 2>/dev/null || true
+    exit 1
+  fi
+  sleep 5
+  UNIT_WAITED=$((UNIT_WAITED+5))
+done
+if wait "$UNIT_PID"; then
   ULINE=$(grep -E 'Executed .* tests' "$UNIT_LOG" | tail -1)
   printf 'PASS  xcodebuild UNIT tests (HermesFleetAppTests) SUCCEEDED: %s\n' "$ULINE"
   echo "  $ULINE"
