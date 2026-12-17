@@ -612,6 +612,17 @@ public struct ConversationView: View {
                 traceAdd("shown:\(pending) try=\(attempt)")
                 return
             }
+            // A slow device can still be mid-presentation when the first wait
+            // ends. Never cancel a presentation in flight: let it settle, then
+            // look again before deciding the request was dropped.
+            if SystemPresentationGate.isTransitioning() {
+                let settled = await SystemPresentationGate.waitUntilIdle(timeout: .seconds(6))
+                traceAdd("settling:\(pending) try=\(attempt) \(settled.components.seconds)s")
+                if await SystemPresentationGate.waitForNewPresentation(since: before, timeout: .seconds(1)) {
+                    traceAdd("shown:\(pending) try=\(attempt) late")
+                    return
+                }
+            }
             let stillRequested = pending == .photo ? showingPhotoPicker : showingFileImporter
             guard stillRequested, scenePhase != .background else {
                 traceAdd("ended:\(pending) try=\(attempt)")
