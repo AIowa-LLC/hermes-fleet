@@ -36,9 +36,27 @@ jobs:
         run: |
           simulator_id="$(bash scripts/lane_simulator.sh ensure iphone --boot)"
           xcrun simctl bootstatus "$simulator_id" -b
+      - name: Resolve Swift packages (retry on a dropped download)
+        timeout-minutes: 40
+        run: |
+          set +e
+          for attempt in 1 2 3 4; do
+            echo "=== resolve attempt $attempt $(date -u +%H:%M:%S) ==="
+            xcodebuild -project HermesFleetApp.xcodeproj -scheme HermesFleetApp \
+              -derivedDataPath build/C1Ui -resolvePackageDependencies \
+              > "$RUNNER_TEMP/resolve_$attempt.log" 2>&1 &
+            pid=$!; waited=0
+            while kill -0 "$pid" 2>/dev/null && [ "$waited" -lt 480 ]; do sleep 10; waited=$((waited+10)); done
+            if kill -0 "$pid" 2>/dev/null; then echo "resolve still running after 480s, restarting"; kill -TERM "$pid"; sleep 5; fi
+            wait "$pid"; rc=$?
+            grep -E "Fetching|error|fatal|Resolved source packages" "$RUNNER_TEMP/resolve_$attempt.log" | cut -c1-300 | tail -20
+            [ "$rc" -eq 0 ] && grep -q "Resolved source packages" "$RUNNER_TEMP/resolve_$attempt.log" && { echo "resolved on attempt $attempt"; exit 0; }
+          done
+          echo "packages never resolved"; exit 1
       - name: Run the Add picker test 4 times
         timeout-minutes: 100
         run: |
+          set +e
           pass=0; fail=0
           for i in 1 2 3 4; do
             echo "=== repeat $i $(date -u +%H:%M:%S) ==="
@@ -66,7 +84,13 @@ jobs:
             done
             wait "$pid" 2>/dev/null; rc=$?
             if [ "$stalled" -eq 0 ] && [ "$rc" -eq 0 ]; then pass=$((pass+1)); else fail=$((fail+1)); fi
+            echo "--- repeat $i rc=$rc stalled=$stalled"
             grep -E "PASS  UI|FAIL  UI|FLAKE_RECOVERED|error:|Test Case .*(passed|failed)|UI-MATRIX" "$RUNNER_TEMP/repeat_$i.log" | cut -c1-2000
+            for log in "$root"/xcodebuild_*.log; do
+              [ -f "$log" ] || continue
+              echo "--- failures in $log"
+              grep -E "error:|trace:|\[state\]|Test Case .*(passed|failed)|t = .*(Tap|Wait|Find|Checking)" "$log" | cut -c1-3000 | tail -80
+            done
             [ "$stalled" -eq 1 ] && break
           done
           echo "REPEAT SUMMARY lane=${{ matrix.lane }} pass=$pass fail=$fail"
