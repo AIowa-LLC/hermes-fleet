@@ -2314,9 +2314,7 @@ public final class AppEnvironment {
         guard !waiting.isEmpty else { return }
         await withTaskGroup(of: Void.self) { group in
             for id in waiting {
-                group.addTask { @MainActor [weak self] in
-                    await self?.connect(to: id)
-                }
+                group.addTask { await self.connect(to: id) }
             }
         }
     }
@@ -2484,9 +2482,7 @@ public final class AppEnvironment {
         let intended = gateways.map(\.id).filter { connectionIntent.isIntended($0) }
         await withTaskGroup(of: Void.self) { group in
             for id in intended {
-                group.addTask { @MainActor [weak self] in
-                    await self?.restoreIntendedConnection(id)
-                }
+                group.addTask { await self.restoreIntendedConnection(id) }
             }
         }
     }
