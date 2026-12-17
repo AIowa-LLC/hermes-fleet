@@ -1,0 +1,53 @@
+name: TEMP Add picker repeat (remove before merge)
+
+# Temporary diagnostic for PR #237: runs the Add menu picker UI test many
+# times on the PR head so a hand-off that still drops a picker shows up with
+# the app's trace in this log. Delete this file before #237 is re-queued.
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: tmp-add-picker-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  repeat:
+    name: Add picker repeat ${{ matrix.lane }}/3
+    runs-on: xcode-27
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+      HERMES_FLEET_LANE_SIM: "1"
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [1, 2, 3]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Prepare isolated UI simulator
+        run: |
+          simulator_id="$(bash scripts/lane_simulator.sh ensure iphone --boot)"
+          xcrun simctl bootstatus "$simulator_id" -b
+      - name: Run the Add picker test 8 times
+        timeout-minutes: 100
+        run: |
+          pass=0; fail=0
+          for i in 1 2 3 4 5 6 7 8; do
+            echo "=== repeat $i ==="
+            if bash scripts/c1_ui_matrix.sh --tests "R10AttachmentTray/testAddActionsPresentAndCanReopenSystemPickers" > "$RUNNER_TEMP/repeat_$i.log" 2>&1; then
+              pass=$((pass+1))
+            else
+              fail=$((fail+1))
+            fi
+            grep -E "PASS  UI|FAIL  UI|FLAKE_RECOVERED|error:|Test Case .*(passed|failed)" "$RUNNER_TEMP/repeat_$i.log" | cut -c1-1500
+          done
+          echo "REPEAT SUMMARY lane=${{ matrix.lane }} pass=$pass fail=$fail"
+          [ "$fail" -eq 0 ]

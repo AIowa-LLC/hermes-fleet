@@ -103,7 +103,13 @@ final class R10AttachmentTrayUITests: XCTestCase {
             "photosCancel=\(photoCancelButton.exists)",
             "photosCancelHittable=\(photoCancelButton.exists && photoCancelButton.isHittable)",
         ].joined(separator: " ")
-        XCTFail("\(pickerName) picker should dismiss Add and expose a Cancel control within 20 seconds [\(state)]")
+        // The app's own record of the hand-off (HERMES_FLEET_ADD_TRACE=1):
+        // which step it reached, so a CI log alone shows where it stopped.
+        let traceProbe = app.descendants(matching: .any)
+            .matching(identifier: "fleet.conversation.attach.trace")
+            .firstMatch
+        let trace = traceProbe.exists ? traceProbe.label : "unavailable"
+        XCTFail("\(pickerName) picker should dismiss Add and expose a Cancel control within 20 seconds [\(state)] trace: \(trace)")
         return pickerName == "File" ? filesCloseButton : photoCancelButton
     }
 
@@ -259,6 +265,7 @@ final class R10AttachmentTrayUITests: XCTestCase {
     func testAddActionsPresentAndCanReopenSystemPickers() throws {
         let app = XCUIApplication()
         app.launchEnvironment["HERMES_FLEET_NAV_RESET"] = "1"
+        app.launchEnvironment["HERMES_FLEET_ADD_TRACE"] = "1"
         app.launch()
         openConversation(app)
 
