@@ -143,6 +143,9 @@ jobs:
         run: bash scripts/c1_units.sh
       - name: Retain exact-candidate hosted unit diagnostics
         if: always() && steps.unit_tests.outputs.diagnostics_dir != ''
+        # A slow upload must not run the job into its limit: a job cancelled
+        # there keeps no log, including the unit phase's stall evidence.
+        timeout-minutes: 5
         uses: actions/upload-artifact@v4
         with:
           name: unit-test-diagnostics-attempt-${{ github.run_attempt }}

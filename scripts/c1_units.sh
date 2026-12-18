@@ -41,15 +41,24 @@ XC=(-project HermesFleetApp.xcodeproj -scheme HermesFleetApp \
 printf '\n=== xcodebuild UNIT tests (HermesFleetAppTests) ===\n'
 # Stop short of the CI job limit (40 minutes) so a stalled run fails with
 # its evidence in the job log. A job cancelled at its own limit keeps no
-# log at all, which hides the test that stalled.
-UNIT_WALL_SECONDS="${HERMES_FLEET_UNIT_WALL_SECONDS:-1920}"
+# log at all, which hides the test that stalled. The budget is real elapsed
+# time since this script started (bash SECONDS): on a starved host each poll
+# takes far longer than its sleep, so counting polls overshoots the limit.
+UNIT_WALL_SECONDS="${HERMES_FLEET_UNIT_WALL_SECONDS:-1800}"
 xcodebuild "${XC[@]}" -only-testing:HermesFleetAppTests \
     build test >"$UNIT_LOG" 2>&1 &
 UNIT_PID=$!
-UNIT_WAITED=0
+# Run a diagnostic command for at most $1 seconds.
+bounded() {
+  local limit="$1"; shift
+  "$@" & local pid=$! t=0
+  while kill -0 "$pid" 2>/dev/null && [ "$t" -lt "$limit" ]; do sleep 1; t=$((t+1)); done
+  kill -0 "$pid" 2>/dev/null && kill -KILL "$pid" 2>/dev/null
+  wait "$pid" 2>/dev/null || true
+}
 while kill -0 "$UNIT_PID" 2>/dev/null; do
-  if [ "$UNIT_WAITED" -ge "$UNIT_WALL_SECONDS" ]; then
-    printf 'FAIL  xcodebuild UNIT tests (HermesFleetAppTests) STALLED: no result after %ss\n' "$UNIT_WAITED"
+  if [ "$SECONDS" -ge "$UNIT_WALL_SECONDS" ]; then
+    printf 'FAIL  xcodebuild UNIT tests (HermesFleetAppTests) STALLED: no result after %ss\n' "$SECONDS"
     printf '  last tests started:\n'
     grep -E "Test Case '.*' started" "$UNIT_LOG" | tail -5 || true
     printf '  last log lines:\n'
@@ -57,14 +66,14 @@ while kill -0 "$UNIT_PID" 2>/dev/null; do
     # Where the test host is stuck, when it is still alive.
     for host in $(pgrep -f 'HermesFleetApp.app/HermesFleetApp' 2>/dev/null); do
       printf '  test host %s main thread:\n' "$host"
-      sample "$host" 2 2>/dev/null | sed -n '/Call graph:/,/^$/p' | head -80 || true
+      bounded 45 sh -c "sample $host 2 2>/dev/null | sed -n '/Call graph:/,/^\$/p' | head -80"
     done
     kill -TERM "$UNIT_PID" 2>/dev/null || true
-    wait "$UNIT_PID" 2>/dev/null || true
+    for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$UNIT_PID" 2>/dev/null || break; sleep 2; done
+    kill -KILL "$UNIT_PID" 2>/dev/null || true
     exit 1
   fi
   sleep 5
-  UNIT_WAITED=$((UNIT_WAITED+5))
 done
 if wait "$UNIT_PID"; then
   ULINE=$(grep -E 'Executed .* tests' "$UNIT_LOG" | tail -1)
