@@ -58,8 +58,22 @@ jobs:
         run: |
           set +e
           pass=0; fail=0
+          # The simulator service on these hosts has hung for 40+ minutes on
+          # `simctl list`. Restart it and re-boot the lane simulator before
+          # each repeat, and give up on a repeat whose reset itself hangs.
+          reset_sim() {
+            pkill -9 -f "simctl" 2>/dev/null
+            killall -9 com.apple.CoreSimulator.CoreSimulatorService 2>/dev/null
+            sleep 5
+            ( id="$(bash scripts/lane_simulator.sh ensure iphone --boot)" && xcrun simctl bootstatus "$id" -b >/dev/null ) &
+            local rpid=$! t=0
+            while kill -0 "$rpid" 2>/dev/null && [ "$t" -lt 300 ]; do sleep 5; t=$((t+5)); done
+            if kill -0 "$rpid" 2>/dev/null; then kill -9 "$rpid"; echo "simulator reset hung for 300s"; return 1; fi
+            wait "$rpid"; local rc=$?; echo "simulator reset rc=$rc after ${t}s"; return $rc
+          }
           for i in 1 2 3 4; do
             echo "=== repeat $i $(date -u +%H:%M:%S) ==="
+            if ! reset_sim; then fail=$((fail+1)); continue; fi
             root="$RUNNER_TEMP/repeat_$i"; mkdir -p "$root"
             HERMES_FLEET_UI_RESULTS_ROOT="$root" bash scripts/c1_ui_matrix.sh \
               --tests "R10AttachmentTray/testAddActionsPresentAndCanReopenSystemPickers" \
