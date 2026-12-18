@@ -64,9 +64,21 @@ while kill -0 "$UNIT_PID" 2>/dev/null; do
     printf '  last log lines:\n'
     tail -30 "$UNIT_LOG" || true
     # Where the test host is stuck, when it is still alive.
+    # CPU and state tell a spinning test host (near 100%) from a frozen
+    # machine (every process idle); the sample says where the host is.
+    printf '  busiest processes:\n'
+    bounded 30 sh -c "ps -Ao pid,pcpu,state,etime,comm -r | head -8"
     for host in $(pgrep -f 'HermesFleetApp.app/HermesFleetApp' 2>/dev/null); do
-      printf '  test host %s main thread:\n' "$host"
-      bounded 45 sh -c "sample $host 2 2>/dev/null | sed -n '/Call graph:/,/^\$/p' | head -80"
+      printf '  test host %s:\n' "$host"
+      bounded 15 ps -o pid,pcpu,state,etime -p "$host"
+      bounded 120 sample "$host" 1 -file "$UNIT_RESULTS/host-$host-sample.txt" >/dev/null 2>&1
+      if [ -s "$UNIT_RESULTS/host-$host-sample.txt" ]; then
+        # Thread headers and app frames only, so the stuck await is visible.
+        grep -E 'Thread_|DispatchQueue_|Fleet|HermesFleet|XCTest' \
+          "$UNIT_RESULTS/host-$host-sample.txt" | cut -c1-200 | head -120
+      else
+        printf '    (no sample within 120s)\n'
+      fi
     done
     kill -TERM "$UNIT_PID" 2>/dev/null || true
     for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$UNIT_PID" 2>/dev/null || break; sleep 2; done
