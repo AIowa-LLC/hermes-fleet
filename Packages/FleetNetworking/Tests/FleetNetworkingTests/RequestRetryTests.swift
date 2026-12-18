@@ -239,6 +239,49 @@ final class RequestRetryTests: XCTestCase {
         await transport.disconnect()
     }
 
+    /// The policy's 30s per-attempt timeout must not override a shorter
+    /// connection `requestTimeout`. Before the fix a silent `approval.pending`
+    /// on a 3s transport took three 30s attempts (about 92s), which made the
+    /// hosted reconnect fixture tests take minutes.
+    func testReadAttemptNeverOutlastsConfiguredRequestTimeout() async throws {
+        let server = try InProcessWebSocketServer(script: .init(onOpen: [Self.readyFrame()]))
+        try await server.start()
+        defer { server.stop() }
+
+        let transport = GatewayWebSocketTransport(
+            baseURL: URL(string: "http://127.0.0.1:\(server.listeningPort)")!,
+            ticketMinter: StaticTicketMinter(ticket: WSTicket(token: "fixture-ticket", ttlSeconds: 30)),
+            configuration: TransportConfiguration(
+                pingInterval: .seconds(30),
+                inboundDeadline: .seconds(30),
+                connectTimeout: .seconds(10),
+                requestTimeout: .milliseconds(200)
+            )
+        )
+        try await transport.connect()
+
+        let log = Log()
+        let clock = ContinuousClock()
+        let start = clock.now
+        do {
+            _ = try await transport.readRequest(
+                method: "approval.pending", params: .object(["session_id": .string("s-1")]),
+                policy: .idempotentRead, sleep: fakeSleep(log), jitter: { 0 }
+            )
+            XCTFail("expected requestTimeout")
+        } catch let error as TransportError {
+            XCTAssertEqual(error, .requestTimeout(method: "approval.pending"))
+        } catch {
+            XCTFail("unexpected error \(error)")
+        }
+        // Three 200ms attempts with no real backoff. 10s leaves room for a
+        // loaded CI host and is still far below one 30s policy attempt.
+        XCTAssertLessThan(start.duration(to: clock.now), .seconds(10))
+        let delays = await log.delays
+        XCTAssertEqual(delays.count, RequestRetryPolicy.idempotentRead.maxAttempts - 1)
+        await transport.disconnect()
+    }
+
     private static func readyFrame() -> String {
         #"{"jsonrpc":"2.0","method":"event","params":{"type":"gateway.ready","payload":{"change_events":true,"heartbeat":false,"replay_epoch":"epoch-1"}}}"#
     }
