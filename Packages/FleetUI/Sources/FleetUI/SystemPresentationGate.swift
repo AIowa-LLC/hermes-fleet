@@ -61,11 +61,54 @@ enum SystemPresentationGate {
                     return true
                 }
             }
+            // Newer iOS releases can host a system picker outside the app's
+            // normal-level window chain. A picker controller anywhere on
+            // screen counts as shown, so a live picker is never torn down
+            // and requested again.
+            if systemPickerOnScreen() { return true }
             try? await Task.sleep(for: .milliseconds(50))
             if Task.isCancelled { return false }
         }
         return false
     }
+
+    /// True when a document or photo picker controller is presented in any
+    /// foreground window of the app, whatever its level.
+    static func systemPickerOnScreen() -> Bool {
+        windows(anyLevel: true).contains { window in
+            var current = window.rootViewController
+            while let controller = current {
+                if isSystemPicker(controller) && !controller.isBeingDismissed { return true }
+                current = controller.presentedViewController
+            }
+            return false
+        }
+    }
+
+    private static func isSystemPicker(_ controller: UIViewController) -> Bool {
+        if controller is UIDocumentPickerViewController { return true }
+        let name = NSStringFromClass(type(of: controller))
+        return name.contains("PHPicker") || name.contains("DocumentPicker")
+            || name.contains("DocumentBrowser")
+    }
+
+    #if DEBUG && targetEnvironment(simulator)
+    /// Class names of each foreground window's presentation chain, for the
+    /// simulator-only Add hand-off trace. Holds no user content.
+    static func describeWindows() -> String {
+        let chains = windows(anyLevel: true).map { window -> String in
+            var names: [String] = []
+            var current = window.rootViewController
+            while let controller = current, names.count < 6 {
+                names.append(NSStringFromClass(type(of: controller)))
+                current = controller.presentedViewController
+            }
+            let level = Int(window.windowLevel.rawValue)
+            return "\(NSStringFromClass(type(of: window)))@\(level):" + names.joined(separator: ">")
+        }
+        return "w=\(chains.count) " + chains.joined(separator: " | ")
+    }
+    #endif
 
     /// True while a presentation in a foreground window is mid-transition, or
     /// while an alert-style controller (a confirmation dialog) is still up.
@@ -76,13 +119,13 @@ enum SystemPresentationGate {
     /// The app's own content windows in every scene that is on screen. The
     /// key window alone is not enough: a system picker that just closed can
     /// leave another window key while the dialog is still animating away.
-    private static func windows() -> [UIWindow] {
+    private static func windows(anyLevel: Bool = false) -> [UIWindow] {
         UIApplication.shared.connectedScenes.flatMap { scene -> [UIWindow] in
             guard let windowScene = scene as? UIWindowScene,
                   windowScene.activationState == .foregroundActive
                     || windowScene.activationState == .foregroundInactive
             else { return [] }
-            return windowScene.windows.filter { !$0.isHidden && $0.windowLevel == .normal }
+            return windowScene.windows.filter { !$0.isHidden && (anyLevel || $0.windowLevel == .normal) }
         }
     }
 

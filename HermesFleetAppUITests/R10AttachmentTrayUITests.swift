@@ -109,7 +109,17 @@ final class R10AttachmentTrayUITests: XCTestCase {
             .matching(identifier: "fleet.conversation.attach.trace")
             .firstMatch
         let trace = traceProbe.exists ? traceProbe.label : "unavailable"
-        XCTFail("\(pickerName) picker should dismiss Add and expose a Cancel control within 20 seconds [\(state)] trace: \(trace)")
+        // Where the picker went, if not where this query looks: any picker
+        // or Cancel lines in the host tree, and whether the Files service
+        // came up as its own process. Fixture data only.
+        let pickerLines = app.debugDescription
+            .split(separator: "\n")
+            .filter { $0.contains("DOC.") || $0.contains("Cancel") || $0.contains("Browse") || $0.contains("Photos") }
+            .prefix(8)
+            .map { String($0.trimmingCharacters(in: .whitespaces).prefix(140)) }
+            .joined(separator: " || ")
+        let documentsState = XCUIApplication(bundleIdentifier: "com.apple.DocumentsApp").state.rawValue
+        XCTFail("\(pickerName) picker should dismiss Add and expose a Cancel control within 20 seconds [\(state) documentsApp=\(documentsState)] trace: \(trace) tree: \(pickerLines.isEmpty ? "none" : pickerLines)")
         return pickerName == "File" ? filesCloseButton : photoCancelButton
     }
 

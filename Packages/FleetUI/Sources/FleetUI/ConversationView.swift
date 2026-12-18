@@ -628,7 +628,11 @@ public struct ConversationView: View {
                 traceAdd("ended:\(pending) try=\(attempt)")
                 return
             }
+            #if DEBUG && targetEnvironment(simulator)
+            traceAdd("unshown:\(pending) try=\(attempt) \(SystemPresentationGate.describeWindows())")
+            #else
             traceAdd("unshown:\(pending) try=\(attempt)")
+            #endif
             switch pending {
             case .photo: showingPhotoPicker = false
             case .file: showingFileImporter = false
