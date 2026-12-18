@@ -627,7 +627,7 @@ public actor GatewayWebSocketTransport: HermesTransport {
             // it past the connection's own `requestTimeout`: a transport set
             // to give up after 3s must not sit 30s on each of three attempts.
             let configured = self.config.requestTimeout
-            try await self.send(
+            return try await self.send(
                 method: method,
                 params: params,
                 timeout: attemptTimeout.map { min($0, configured) } ?? configured
