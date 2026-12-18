@@ -43,6 +43,12 @@ enum SystemPresentationGate {
         }
     }
 
+    /// How long a requested system picker may take to reach the screen
+    /// before the request counts as dropped. The Files and Photos pickers
+    /// load an out-of-process view first, which can take several seconds on
+    /// a busy device; giving up sooner cancels a picker that was on its way.
+    static let pickerPresentationTimeout: Duration = .seconds(10)
+
     /// Waits until some foreground window's chain has a new controller on
     /// top of the ones recorded in `before`. False when nothing new was
     /// presented within `timeout`, which means the request was dropped.
@@ -61,35 +67,10 @@ enum SystemPresentationGate {
                     return true
                 }
             }
-            // Newer iOS releases can host a system picker outside the app's
-            // normal-level window chain. A picker controller anywhere on
-            // screen counts as shown, so a live picker is never torn down
-            // and requested again.
-            if systemPickerOnScreen() { return true }
             try? await Task.sleep(for: .milliseconds(50))
             if Task.isCancelled { return false }
         }
         return false
-    }
-
-    /// True when a document or photo picker controller is presented in any
-    /// foreground window of the app, whatever its level.
-    static func systemPickerOnScreen() -> Bool {
-        windows(anyLevel: true).contains { window in
-            var current = window.rootViewController
-            while let controller = current {
-                if isSystemPicker(controller) && !controller.isBeingDismissed { return true }
-                current = controller.presentedViewController
-            }
-            return false
-        }
-    }
-
-    private static func isSystemPicker(_ controller: UIViewController) -> Bool {
-        if controller is UIDocumentPickerViewController { return true }
-        let name = NSStringFromClass(type(of: controller))
-        return name.contains("PHPicker") || name.contains("DocumentPicker")
-            || name.contains("DocumentBrowser")
     }
 
     #if DEBUG && targetEnvironment(simulator)
@@ -100,7 +81,7 @@ enum SystemPresentationGate {
             var names: [String] = []
             var current = window.rootViewController
             while let controller = current, names.count < 6 {
-                names.append(NSStringFromClass(type(of: controller)))
+                names.append(String(NSStringFromClass(type(of: controller)).prefix(40)))
                 current = controller.presentedViewController
             }
             let level = Int(window.windowLevel.rawValue)

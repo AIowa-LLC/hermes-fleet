@@ -39,7 +39,10 @@ final class R10AttachmentTrayUITests: XCTestCase {
         selectedAction: XCUIElement,
         pickerName: String
     ) -> XCUIElement {
-        let deadline = Date().addingTimeInterval(20)
+        // The pickers load an out-of-process view before they appear, and the
+        // app allows that up to 10 seconds per request; on a loaded CI Mac
+        // each accessibility query also takes seconds. Leave room for both.
+        let deadline = Date().addingTimeInterval(45)
         let filesBrowser = app.otherElements
             .matching(NSPredicate(format: "identifier BEGINSWITH %@", "DOC.browsingRoot Source:"))
             .firstMatch
@@ -119,7 +122,7 @@ final class R10AttachmentTrayUITests: XCTestCase {
             .map { String($0.trimmingCharacters(in: .whitespaces).prefix(140)) }
             .joined(separator: " || ")
         let documentsState = XCUIApplication(bundleIdentifier: "com.apple.DocumentsApp").state.rawValue
-        XCTFail("\(pickerName) picker should dismiss Add and expose a Cancel control within 20 seconds [\(state) documentsApp=\(documentsState)] trace: \(trace) tree: \(pickerLines.isEmpty ? "none" : pickerLines)")
+        XCTFail("\(pickerName) picker should dismiss Add and expose a Cancel control within 45 seconds [\(state) documentsApp=\(documentsState)] trace: \(trace) tree: \(pickerLines.isEmpty ? "none" : pickerLines)")
         return pickerName == "File" ? filesCloseButton : photoCancelButton
     }
 

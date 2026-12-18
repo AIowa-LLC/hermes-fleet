@@ -608,7 +608,8 @@ public struct ConversationView: View {
             case .file:
                 showingFileImporter = true
             }
-            if await SystemPresentationGate.waitForNewPresentation(since: before) {
+            if await SystemPresentationGate.waitForNewPresentation(
+                since: before, timeout: SystemPresentationGate.pickerPresentationTimeout) {
                 traceAdd("shown:\(pending) try=\(attempt)")
                 return
             }
