@@ -44,15 +44,18 @@ printf '\n=== xcodebuild UNIT tests (HermesFleetAppTests) ===\n'
 # log at all, which hides the test that stalled. The budget is real elapsed
 # time since this script started (bash SECONDS): on a starved host each poll
 # takes far longer than its sleep, so counting polls overshoots the limit.
-UNIT_WALL_SECONDS="${HERMES_FLEET_UNIT_WALL_SECONDS:-1800}"
+# 25 minutes leaves room for the stall dump, which itself crawls on such a
+# host, and the diagnostics upload before the 40 minute job limit.
+UNIT_WALL_SECONDS="${HERMES_FLEET_UNIT_WALL_SECONDS:-1500}"
 xcodebuild "${XC[@]}" -only-testing:HermesFleetAppTests \
     build test >"$UNIT_LOG" 2>&1 &
 UNIT_PID=$!
 # Run a diagnostic command for at most $1 seconds.
+# Real elapsed time again: on a starved host "sleep 1" can take far longer.
 bounded() {
   local limit="$1"; shift
-  "$@" & local pid=$! t=0
-  while kill -0 "$pid" 2>/dev/null && [ "$t" -lt "$limit" ]; do sleep 1; t=$((t+1)); done
+  "$@" & local pid=$! deadline=$((SECONDS + limit))
+  while kill -0 "$pid" 2>/dev/null && [ "$SECONDS" -lt "$deadline" ]; do sleep 1; done
   kill -0 "$pid" 2>/dev/null && kill -KILL "$pid" 2>/dev/null
   wait "$pid" 2>/dev/null || true
 }
