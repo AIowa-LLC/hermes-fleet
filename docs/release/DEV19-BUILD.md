@@ -16,7 +16,8 @@ separate from production. No new release is allocated by this reconciliation.
 Use Xcode 27.0 (27A266a), Swift 6 language mode, XcodeGen and the installed iOS/watchOS
 simulator runtimes. The deployment floor remains 26.0. `project.yml` is authoritative;
 always run `xcodegen generate` and commit its generated project when changing it.
-CI selects the `xcode-27` image and Xcode 27.0 explicitly; hosted simulator jobs
+CI selects the `xcode-27` image and Xcode 27.2 (27B52) explicitly (27.0 until the
+image's 2026-12-16 update made 27.0 UI jobs overrun); hosted simulator jobs
 create their own lane device. UI lanes boot it and wait for CoreSimulator boot
 completion before running XCTest. The older floating `macos-latest` default built with
 Xcode 26.6/iOS 26.5, where the unchanged long-chat newest-page assertions failed.

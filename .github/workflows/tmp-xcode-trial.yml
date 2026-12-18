@@ -1,14 +1,15 @@
-name: TEMP Xcode 27.3 trial (remove before merge)
+name: TEMP Xcode trial (remove before merge)
 
 permissions:
   contents: read
+  actions: read
 
 on:
   pull_request:
     branches: [main]
 
 concurrency:
-  group: tmp-xcode-273-trial-${{ github.event.pull_request.number }}
+  group: tmp-xcode-trial-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
@@ -19,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        xcode: ["27.3", "27.0"]
+        xcode: ["27.2", "27.3"]
     env:
       DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode }}.app/Contents/Developer
       HERMES_FLEET_LANE_SIM: "1"
@@ -52,5 +53,39 @@ jobs:
           bash scripts/c1_critical_smoke.sh 2>&1 | while IFS= read -r line; do printf '[%5ss] %s\n' "$(( $(date +%s) - start ))" "$line"; done
           status=${PIPESTATUS[0]}
           echo "critical smoke finished with status $status after $(( $(date +%s) - start ))s"
+          uptime
+          exit "$status"
+
+  preflight-shard:
+    name: TEMP UI preflight shard ${{ matrix.shard }}/12 on Xcode 27.2
+    runs-on: xcode-27
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1]
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      HERMES_FLEET_LANE_SIM: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Prepare isolated UI simulator
+        run: |
+          start=$(date +%s)
+          simulator_id="$(bash scripts/lane_simulator.sh ensure iphone --boot)"
+          xcrun simctl bootstatus "$simulator_id" -b
+          echo "simulator ready after $(( $(date +%s) - start ))s"
+      - name: Run focused UI preflight shard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          start=$(date +%s)
+          set +e
+          bash scripts/c1_ui_preflight.sh --base "${{ github.event.pull_request.base.sha }}" --shard "${{ matrix.shard }}" --shards 12 2>&1 | while IFS= read -r line; do printf '[%5ss] %s\n' "$(( $(date +%s) - start ))" "$line"; done
+          status=${PIPESTATUS[0]}
+          echo "preflight shard finished with status $status after $(( $(date +%s) - start ))s"
           uptime
           exit "$status"
