@@ -101,4 +101,17 @@ public enum SessionLifecycleLog {
     public static func reconnectFailed(_ kind: FailureKind) {
         logger.error("session reconnect failed kind=\(kind.rawValue, privacy: .public)")
     }
+
+    /// Steps of one reconnect, in order. A reconnect that stalls is then
+    /// located by its last logged step.
+    public enum ReconnectStep: String, Sendable {
+        case connected
+        case resumed
+        case replayed
+        case ready
+    }
+
+    public static func reconnectStep(_ step: ReconnectStep) {
+        logger.info("session reconnect step=\(step.rawValue, privacy: .public)")
+    }
 }
