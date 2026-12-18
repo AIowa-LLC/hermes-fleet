@@ -1,0 +1,56 @@
+name: TEMP Xcode 27.3 trial (remove before merge)
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: tmp-xcode-273-trial-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: TEMP smoke on Xcode ${{ matrix.xcode }}
+    runs-on: xcode-27
+    timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      matrix:
+        xcode: ["27.3", "27.0"]
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode }}.app/Contents/Developer
+      HERMES_FLEET_LANE_SIM: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Toolchain and runtimes
+        run: |
+          set -x
+          sw_vers || true
+          sysctl -n hw.ncpu hw.memsize || true
+          xcodebuild -version
+          xcrun --sdk iphonesimulator --show-sdk-version
+          xcrun simctl list runtimes
+          ls -d /Applications/Xcode_* || true
+          uptime
+      - name: Prepare isolated UI simulator
+        run: |
+          start=$(date +%s)
+          simulator_id="$(bash scripts/lane_simulator.sh ensure iphone --boot)"
+          xcrun simctl bootstatus "$simulator_id" -b
+          xcrun simctl list devices booted
+          echo "simulator ready after $(( $(date +%s) - start ))s"
+      - name: Run critical UI journeys
+        run: |
+          start=$(date +%s)
+          set +e
+          bash scripts/c1_critical_smoke.sh 2>&1 | while IFS= read -r line; do printf '[%5ss] %s\n' "$(( $(date +%s) - start ))" "$line"; done
+          status=${PIPESTATUS[0]}
+          echo "critical smoke finished with status $status after $(( $(date +%s) - start ))s"
+          uptime
+          exit "$status"
