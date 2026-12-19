@@ -16,7 +16,14 @@ import FleetClientKit
 /// - the payload has not expired.
 /// It links only FleetCore, FleetSecurity and FleetClientKit (no networking).
 final class NotificationService: UNNotificationServiceExtension {
-    override func didReceive(_ request: UNNotificationRequest) async -> UNNotificationContent {
+    override func didReceive(_ request: UNNotificationRequest,
+                             withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
+        // The work is local and quick (one Keychain read, one HPKE open), so it
+        // runs synchronously and hands the content back once.
+        contentHandler(Self.content(for: request))
+    }
+
+    static func content(for request: UNNotificationRequest) -> UNNotificationContent {
         guard let content = request.content.mutableCopy() as? UNMutableNotificationContent else {
             return request.content
         }
