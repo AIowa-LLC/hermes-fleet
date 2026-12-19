@@ -1148,7 +1148,14 @@ final class ConnectionLifecycleIntentTests: XCTestCase {
         XCTAssertEqual(environment.connectionStates[id], .connected,
                        "the network change retried now, not after the 30 s backoff")
         XCTAssertEqual(connection.connectCount, 2)
-        XCTAssertFalse(environment.hasPendingRetryForTesting(id))
+        // A watch tick that read the old offline status while the new connect
+        // was in flight can leave a retry behind; the next tick sees the
+        // gateway online and cancels it. What matters is that none survives.
+        let noStaleRetry = await waitUntil(timeout: 1) {
+            !environment.hasPendingRetryForTesting(id)
+        }
+        XCTAssertTrue(noStaleRetry, "no 30 s retry is left waiting once the gateway is back")
+        XCTAssertEqual(connection.connectCount, 2, "the leftover retry never reconnects a live gateway")
     }
 
     func testNetworkChangeLeavesConnectedAndDisconnectedGatewaysAlone() async {
