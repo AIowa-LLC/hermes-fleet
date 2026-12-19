@@ -26,6 +26,12 @@ public enum FleetSignpostInterval: String, Sendable, CaseIterable {
     case replayPass = "replay.pass"
     /// Route open to the first transcript rows rendered.
     case transcriptOpen = "transcript.open"
+    /// Prompt submitted to the first reply token on screen.
+    case firstToken = "stream.first-token"
+    /// Microphone tap to the recognizer listening.
+    case voiceListenReady = "voice.listen-ready"
+    /// App back on screen to its gateways restored and chats refreshed.
+    case foregroundResume = "foreground.resume"
 }
 
 /// How an interval ended. `cancelled` is the marker for flows torn down (or
@@ -119,6 +125,9 @@ public final class FleetOSSignpostSink: FleetSignpostSink, Sendable {
         case .gatewayConnect: return "gateway.connect"
         case .replayPass: return "replay.pass"
         case .transcriptOpen: return "transcript.open"
+        case .firstToken: return "stream.first-token"
+        case .voiceListenReady: return "voice.listen-ready"
+        case .foregroundResume: return "foreground.resume"
         }
     }
 

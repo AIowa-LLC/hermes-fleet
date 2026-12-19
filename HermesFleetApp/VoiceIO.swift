@@ -43,6 +43,10 @@ public final class SpeechVoiceIO: VoiceTranscribing, @unchecked Sendable {
     // between turns; otherwise it is released once capture and speech end.
     private var holdsConversationSession = false
 
+    // Speed batch: the recognizer is reused while the locale is unchanged.
+    private var cachedRecognizer: SFSpeechRecognizer?
+    private var cachedRecognizerLocale: String?
+
     public init() {
         replyVoice = Self.bestReplyVoice()
     }
@@ -169,6 +173,14 @@ public final class SpeechVoiceIO: VoiceTranscribing, @unchecked Sendable {
     }
 
     public func requestAuthorization() async -> VoiceAuthorization {
+        // Speed batch: every voice turn asks for authorization. Once both
+        // permissions are settled, answer from the current status instead of
+        // a round trip through the Speech framework.
+        let current = SFSpeechRecognizer.authorizationStatus()
+        if current != .notDetermined,
+           AVAudioSession.sharedInstance().recordPermission != .undetermined {
+            return mapStatus(speech: current, mic: AVAudioSession.sharedInstance().recordPermission)
+        }
         // Speech recognition permission (system sheet on first ask).
         let speech: SFSpeechRecognizerAuthorizationStatus = await withCheckedContinuation { continuation in
             SFSpeechRecognizer.requestAuthorization { status in
@@ -216,8 +228,7 @@ public final class SpeechVoiceIO: VoiceTranscribing, @unchecked Sendable {
             releaseSessionIfIdle()
         }
 
-        let locale = Locale.current
-        guard let recognizer = SFSpeechRecognizer(locale: locale) ?? SFSpeechRecognizer(),
+        guard let recognizer = reusableRecognizer(for: Locale.current),
               recognizer.isAvailable else {
             throw VoiceError.recognizerUnavailable
         }
@@ -285,6 +296,19 @@ public final class SpeechVoiceIO: VoiceTranscribing, @unchecked Sendable {
         request.endAudio()
         resultTask.finish()
         return transcript
+    }
+
+    /// Speed batch: one recognizer per locale, reused across turns instead
+    /// of being rebuilt every time the microphone opens.
+    private func reusableRecognizer(for locale: Locale) -> SFSpeechRecognizer? {
+        lock.lock(); defer { lock.unlock() }
+        if let cachedRecognizer, cachedRecognizerLocale == locale.identifier {
+            return cachedRecognizer
+        }
+        let recognizer = SFSpeechRecognizer(locale: locale) ?? SFSpeechRecognizer()
+        cachedRecognizer = recognizer
+        cachedRecognizerLocale = locale.identifier
+        return recognizer
     }
 
     public func stopTranscribing() async {
@@ -371,11 +395,16 @@ public final class SpeechVoiceIO: VoiceTranscribing, @unchecked Sendable {
     /// Capture uses the measurement mode the recognizer prefers.
     private func activateSession(for use: SessionUse) throws {
         let session = AVAudioSession.sharedInstance()
-        try session.setCategory(
-            .playAndRecord,
-            mode: use == .capture ? .measurement : .default,
-            options: [.duckOthers, .defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP]
-        )
+        let mode: AVAudioSession.Mode = use == .capture ? .measurement : .default
+        let options: AVAudioSession.CategoryOptions =
+            [.duckOthers, .defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP]
+        // Speed batch: re-applying an identical category reconfigures the
+        // route and adds latency to every hands-free turn. Skip it when the
+        // session is already set up this way.
+        if session.category != .playAndRecord || session.mode != mode
+            || session.categoryOptions != options {
+            try session.setCategory(.playAndRecord, mode: mode, options: options)
+        }
         try session.setActive(true, options: [])
     }
 

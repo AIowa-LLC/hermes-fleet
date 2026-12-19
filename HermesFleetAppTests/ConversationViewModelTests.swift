@@ -2626,6 +2626,52 @@ final class ConversationViewModelTests: XCTestCase {
         XCTAssertTrue(recorder.isBalanced(.transcriptOpen))
     }
 
+    // MARK: - Speed batch: stream.first-token signpost
+
+    /// Submit to first streamed text: one interval per turn, ended by the
+    /// first delta (later deltas and the completion never end it again).
+    func testFirstTokenIntervalEndsAtTheFirstDelta() async throws {
+        let (scripted, viewModel) = try await makeFixture()
+        let (signposts, recorder) = makeSignposts()
+        viewModel.signposts = signposts
+        await viewModel.start()
+
+        await viewModel.send("hello")
+        XCTAssertEqual(recorder.beginCount(.firstToken), 1)
+        XCTAssertTrue(recorder.endEvents(.firstToken).isEmpty, "still waiting for the reply")
+
+        scripted.push(.messageStart(sessionID: "s-1"))
+        scripted.push(.messageDelta(sessionID: "s-1", text: "Hel", rendered: nil))
+        scripted.push(.messageDelta(sessionID: "s-1", text: "lo", rendered: nil))
+        scripted.push(.messageComplete(sessionID: "s-1", text: "Hello", status: nil, error: nil))
+        await flush()
+
+        XCTAssertEqual(recorder.endEvents(.firstToken).map(\.outcome), [.completed])
+        XCTAssertEqual(recorder.endEvents(.firstToken).map(\.variant), [.live])
+        XCTAssertTrue(recorder.isBalanced(.firstToken))
+    }
+
+    /// The streamed transcript stays correct with the cached projection: each
+    /// delta shows up, and the completion replaces the text.
+    func testCachedTranscriptFollowsEveryStreamedDelta() async throws {
+        let (scripted, viewModel) = try await makeFixture()
+        await viewModel.start()
+        await viewModel.send("hello")
+        scripted.push(.messageStart(sessionID: "s-1"))
+        await flush()
+        var seen: [String] = []
+        for piece in ["One", " two", " three"] {
+            scripted.push(.messageDelta(sessionID: "s-1", text: piece, rendered: nil))
+            await flush()
+            seen.append(viewModel.transcript.last?.text ?? "")
+        }
+        XCTAssertEqual(seen, ["One", "One two", "One two three"])
+        scripted.push(.messageComplete(sessionID: "s-1", text: "Final", status: nil, error: nil))
+        await flush()
+        XCTAssertEqual(viewModel.transcript.last?.text, "Final")
+        XCTAssertEqual(viewModel.transcript.map(\.kind), [.user, .assistant])
+    }
+
     // MARK: - H1 history hydration UX (t_01c9d411)
 
     /// H1: opening an existing session with an EMPTY cache must show the

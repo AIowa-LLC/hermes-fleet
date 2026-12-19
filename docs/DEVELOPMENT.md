@@ -87,6 +87,9 @@ FleetCore (callable from FleetNetworking and FleetUI without cross-imports):
 | `gateway.connect` | Ticket/auth start of one real connect | `gateway.ready` adopted (`failed` / `cancelled` otherwise). Joined or already-open connects add no interval. |
 | `replay.pass` | Start of a reconnect replay that has sessions to replay | Replay hold released; end metadata is the replayed event count. First-open epoch adoption is not a pass. |
 | `transcript.open` | First `start()` of a conversation | First rows rendered (`completed cached` / `completed live`), an empty new chat (`completed empty`), or `failed` / `cancelled`. |
+| `stream.first-token` | A prompt is submitted | The first streamed reply text lands (`completed live`), or the turn settles without one (`completed` / `failed`). A prompt with no stream closes `cancelled`. |
+| `voice.listen-ready` | Microphone tap (or hands-free start) | Permissions settled and capture starting (`completed live`); `cancelled` when access is denied. |
+| `foreground.resume` | The app returns to the foreground | Gateways restored and chats refreshed (`completed live`); `cancelled` when the app leaves again first. |
 
 Signposts carry no caller strings: names come from a closed enum, end markers
 are fixed literals, and the only dynamic value (the replay count) is emitted

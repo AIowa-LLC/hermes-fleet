@@ -74,4 +74,26 @@ final class SplashConfigurationTests: XCTestCase {
         XCTAssertEqual(try hex(light), FleetColors.canvasLight)
         XCTAssertEqual(try hex(dark), FleetColors.canvasDark)
     }
+
+    /// Speed batch: the splash shows once per installed build, then later
+    /// cold launches go straight to the app.
+    func testSplashShowsOncePerBuild() throws {
+        let suite = "SplashPresentationPolicyTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        XCTAssertTrue(SplashPresentationPolicy.shouldPresent(currentBuild: "104", defaults: defaults))
+        XCTAssertFalse(SplashPresentationPolicy.shouldPresent(currentBuild: "104", defaults: defaults))
+        XCTAssertTrue(SplashPresentationPolicy.shouldPresent(currentBuild: "105", defaults: defaults),
+                      "an update shows the moment again")
+        XCTAssertFalse(SplashPresentationPolicy.shouldPresent(currentBuild: "105", defaults: defaults))
+    }
+
+    func testUnknownBuildAlwaysShowsTheSplash() throws {
+        let suite = "SplashPresentationPolicyTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertTrue(SplashPresentationPolicy.shouldPresent(currentBuild: nil, defaults: defaults))
+        XCTAssertTrue(SplashPresentationPolicy.shouldPresent(currentBuild: nil, defaults: defaults))
+    }
 }

@@ -46,9 +46,10 @@ public actor SwiftDataCacheStore: CacheStoring, GatewayRecordStoring {
             let ctx = ModelContext(container)
             // Replace semantics: delete any existing transcript for this pair,
             // then insert the fresh rows in order.
-            let descriptor = FetchDescriptor<CachedMessageRow>()
-            let existing = try ctx.fetch(descriptor)
-            for row in existing where row.gatewayID == gatewayID.rawValue && row.sessionID == history.sessionID {
+            // Speed batch: fetch only this session's rows (was a full-table
+            // scan filtered in memory).
+            let existing = try ctx.fetch(Self.sessionRows(gatewayID: gatewayID.rawValue, sessionID: history.sessionID))
+            for row in existing {
                 ctx.delete(row)
             }
             for (index, message) in history.messages.enumerated() {
@@ -76,10 +77,11 @@ public actor SwiftDataCacheStore: CacheStoring, GatewayRecordStoring {
 
     public func loadHistory(sessionID: String, for gatewayID: GatewayID) async throws -> SessionHistory? {
         let ctx = ModelContext(container)
-        let rows = try ctx.fetch(FetchDescriptor<CachedMessageRow>())
-        let matching = rows
-            .filter { $0.gatewayID == gatewayID.rawValue && $0.sessionID == sessionID }
-            .sorted { $0.order < $1.order }
+        // Speed batch: the store filters and sorts, so opening a chat reads
+        // one session's rows instead of every cached message on the device.
+        var descriptor = Self.sessionRows(gatewayID: gatewayID.rawValue, sessionID: sessionID)
+        descriptor.sortBy = [SortDescriptor(\CachedMessageRow.order)]
+        let matching = try ctx.fetch(descriptor)
         guard !matching.isEmpty else { return nil }
         let messages = matching.map { row in
             SessionMessage(
@@ -96,6 +98,14 @@ public actor SwiftDataCacheStore: CacheStoring, GatewayRecordStoring {
             )
         }
         return SessionHistory(sessionID: sessionID, count: messages.count, messages: messages)
+    }
+
+    /// One session's transcript rows, filtered by the store.
+    nonisolated private static func sessionRows(
+        gatewayID: String, sessionID: String
+    ) -> FetchDescriptor<CachedMessageRow> {
+        FetchDescriptor<CachedMessageRow>(
+            predicate: #Predicate { $0.gatewayID == gatewayID && $0.sessionID == sessionID })
     }
 
     // MARK: R10-T2 reactions column codec
@@ -128,8 +138,7 @@ public actor SwiftDataCacheStore: CacheStoring, GatewayRecordStoring {
 
     public func deleteHistory(sessionID: String, for gatewayID: GatewayID) async throws {
         let ctx = ModelContext(container)
-        let rows = try ctx.fetch(FetchDescriptor<CachedMessageRow>())
-        for row in rows where row.gatewayID == gatewayID.rawValue && row.sessionID == sessionID {
+        for row in try ctx.fetch(Self.sessionRows(gatewayID: gatewayID.rawValue, sessionID: sessionID)) {
             ctx.delete(row)
         }
         try ctx.save()

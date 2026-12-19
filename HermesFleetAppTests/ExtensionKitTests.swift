@@ -22,7 +22,8 @@ final class ExtensionKitTests: XCTestCase {
     func testSharedGroupsSwitchIsOffByDefaultAndGatesTheEntitlementsFile() throws {
         let yml = try projectYML()
         XCTAssertTrue(yml.contains("FLEET_SHARED_GROUPS: \"NO\""), "the switch must default to NO")
-        XCTAssertTrue(yml.contains("FLEET_ENTITLEMENTS_NO: \"\""), "switch off = no entitlements file")
+        XCTAssertTrue(yml.contains("FLEET_ENTITLEMENTS_NO: Config/HermesFleet.entitlements"),
+                      "switch off = only the production (CarPlay) entitlements file")
         XCTAssertTrue(yml.contains("CODE_SIGN_ENTITLEMENTS: \"$(FLEET_ENTITLEMENTS_$(FLEET_SHARED_GROUPS))\""))
         // The production capability switch is separate from the Dev identity.
         let appTarget = try XCTUnwrap(yml.components(separatedBy: "  HermesFleetApp:\n").dropFirst().first?
@@ -32,12 +33,29 @@ final class ExtensionKitTests: XCTestCase {
         XCTAssertFalse(yml.contains("entitlements:\n"), "no unconditional XcodeGen entitlements: block")
     }
 
+    /// The production app (switch off) carries exactly the CarPlay voice
+    /// conversation entitlement and nothing else.
+    func testProductionEntitlementsHoldOnlyCarPlayVoice() throws {
+        let url = repoRoot.appendingPathComponent("Config/HermesFleet.entitlements")
+        let data = try Data(contentsOf: url)
+        let plist = try XCTUnwrap(
+            PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        XCTAssertEqual(Set(plist.keys), ["com.apple.developer.carplay-voice-based-conversation"])
+        XCTAssertEqual(plist["com.apple.developer.carplay-voice-based-conversation"] as? Bool, true)
+    }
+
     func testEntitlementsFileHoldsOnlyGroupVariablesAndNoIdentifiers() throws {
         let url = repoRoot.appendingPathComponent("Config/SharedGroups.entitlements")
         let data = try Data(contentsOf: url)
         let plist = try XCTUnwrap(
             PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
-        XCTAssertEqual(Set(plist.keys), ["com.apple.security.application-groups", "keychain-access-groups"])
+        XCTAssertEqual(Set(plist.keys), [
+            "com.apple.developer.carplay-voice-based-conversation",
+            "com.apple.security.application-groups",
+            "keychain-access-groups",
+        ])
+        XCTAssertEqual(plist["com.apple.developer.carplay-voice-based-conversation"] as? Bool, true,
+                       "switching shared groups on must keep CarPlay voice")
         XCTAssertEqual(plist["com.apple.security.application-groups"] as? [String], ["$(FLEET_APP_GROUP_ID)"])
         XCTAssertEqual(plist["keychain-access-groups"] as? [String], ["$(FLEET_KEYCHAIN_GROUP)"])
         let text = String(decoding: data, as: UTF8.self)

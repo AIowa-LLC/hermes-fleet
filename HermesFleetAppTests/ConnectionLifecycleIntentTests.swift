@@ -1125,6 +1125,142 @@ final class ConnectionLifecycleIntentTests: XCTestCase {
         XCTAssertTrue(source.contains("phase == .active"))
     }
 
+    // MARK: Speed batch — quick reconnect
+
+    /// A network change (Wi-Fi to cellular) retries a gateway that is waiting
+    /// out its backoff right away instead of after the long delay.
+    func testNetworkChangeRetriesAWaitingGatewayRightAway() async {
+        let id = GatewayID(rawValue: "workstation")
+        let connection = RecoveringConnection(gatewayID: id, scripted: [
+            .failure(.unreachable, .abnormalClosure),
+            .success,
+        ])
+        let environment = await makeRecoveryEnvironment(
+            id: id, connection: connection,
+            timing: ConnectionRecoveryTiming(
+                watchInterval: 0.01, baseDelay: 30, maxDelay: 30, maxAttempts: 2))
+        await environment.connect(to: id)
+        XCTAssertEqual(environment.connectionStates[id], .failed(.offline))
+        _ = await waitUntil(timeout: 0.2) { environment.hasPendingRetryForTesting(id) }
+
+        await environment.networkPathDidChange()
+
+        XCTAssertEqual(environment.connectionStates[id], .connected,
+                       "the network change retried now, not after the 30 s backoff")
+        XCTAssertEqual(connection.connectCount, 2)
+        // A watch tick that read the old offline status while the new connect
+        // was in flight can leave a retry behind; the next tick sees the
+        // gateway online and cancels it. What matters is that none survives.
+        let noStaleRetry = await waitUntil(timeout: 1) {
+            !environment.hasPendingRetryForTesting(id)
+        }
+        XCTAssertTrue(noStaleRetry, "no 30 s retry is left waiting once the gateway is back")
+        XCTAssertEqual(connection.connectCount, 2, "the leftover retry never reconnects a live gateway")
+    }
+
+    func testNetworkChangeLeavesConnectedAndDisconnectedGatewaysAlone() async {
+        let id = GatewayID(rawValue: "workstation")
+        let connection = RecoveringConnection(gatewayID: id, scripted: [.success])
+        let environment = await makeRecoveryEnvironment(
+            id: id, connection: connection,
+            timing: ConnectionRecoveryTiming(
+                watchInterval: 0.01, baseDelay: 0.3, maxDelay: 0.3, maxAttempts: 2))
+        await environment.connect(to: id)
+        await environment.networkPathDidChange()
+        XCTAssertEqual(connection.connectCount, 1, "a connected gateway keeps its socket")
+
+        await environment.disconnect(from: id)
+        await environment.networkPathDidChange()
+        XCTAssertEqual(connection.connectCount, 1, "a manual Disconnect is never undone by a network change")
+        XCTAssertEqual(environment.connectionStates[id], .disconnected)
+    }
+
+    func testNetworkChangeDoesNothingWhileBackgrounded() async {
+        let id = GatewayID(rawValue: "workstation")
+        let connection = RecoveringConnection(gatewayID: id, scripted: [
+            .failure(.unreachable, .abnormalClosure),
+            .success,
+        ])
+        let environment = await makeRecoveryEnvironment(
+            id: id, connection: connection,
+            timing: ConnectionRecoveryTiming(
+                watchInterval: 0.01, baseDelay: 30, maxDelay: 30, maxAttempts: 2))
+        await environment.connect(to: id)
+        environment.setForegroundRecoveryAllowed(false)
+        await environment.networkPathDidChange()
+        XCTAssertEqual(connection.connectCount, 1)
+    }
+
+    // MARK: Speed batch — background grace window
+
+    private final class GraceProbe: @unchecked Sendable {
+        nonisolated(unsafe) var suspensions = 0
+        nonisolated(unsafe) var tasksStarted = 0
+        nonisolated(unsafe) var tasksEnded = 0
+        nonisolated(unsafe) var expire: (@MainActor @Sendable () -> Void)?
+    }
+
+    private func makeGrace(_ probe: GraceProbe, window: Duration) -> BackgroundConnectionGrace {
+        BackgroundConnectionGrace(window: window, startBackgroundTask: { onExpiration in
+            probe.tasksStarted += 1
+            probe.expire = onExpiration
+            return { probe.tasksEnded += 1 }
+        })
+    }
+
+    func testQuickReturnKeepsConnectionsOpen() async {
+        let probe = GraceProbe()
+        let grace = makeGrace(probe, window: .milliseconds(150))
+        grace.enterBackground { probe.suspensions += 1 }
+        XCTAssertTrue(grace.isHolding)
+        grace.returnToForeground()
+        _ = await waitUntil(timeout: 0.4) { false }
+        XCTAssertEqual(probe.suspensions, 0, "a quick app switch keeps the sockets")
+        XCTAssertFalse(grace.isHolding)
+        XCTAssertEqual(probe.tasksStarted, 1)
+        XCTAssertEqual(probe.tasksEnded, 1, "the background task is always ended")
+    }
+
+    func testGraceWindowElapsingSuspendsOnce() async {
+        let probe = GraceProbe()
+        let grace = makeGrace(probe, window: .milliseconds(30))
+        grace.enterBackground { probe.suspensions += 1 }
+        let suspended = await waitUntil(timeout: 2) { probe.suspensions == 1 }
+        XCTAssertTrue(suspended, "staying away past the window suspends as before")
+        probe.expire?()
+        _ = await waitUntil(timeout: 0.1) { false }
+        XCTAssertEqual(probe.suspensions, 1, "a late expiry does not suspend twice")
+        XCTAssertEqual(probe.tasksEnded, 1)
+        XCTAssertFalse(grace.isHolding)
+    }
+
+    func testSystemExpiryEndsTheGraceImmediately() async {
+        let probe = GraceProbe()
+        let grace = makeGrace(probe, window: .seconds(30))
+        grace.enterBackground { probe.suspensions += 1 }
+        probe.expire?()
+        XCTAssertEqual(probe.suspensions, 1, "the system ending background time suspends at once")
+        XCTAssertFalse(grace.isHolding)
+        XCTAssertEqual(probe.tasksEnded, 1)
+        grace.returnToForeground()
+        XCTAssertEqual(probe.suspensions, 1)
+    }
+
+    func testAppRootWiresGraceWindowAndNetworkWatcher() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("HermesFleetApp/HermesFleetApp.swift"),
+            encoding: .utf8)
+        XCTAssertTrue(source.contains("connectionGrace.enterBackground"))
+        XCTAssertTrue(source.contains("connectionGrace.returnToForeground()"))
+        XCTAssertTrue(source.contains("environment.conversationDrafts.flush()"),
+                      "drafts are saved the moment the app leaves the screen")
+        XCTAssertTrue(source.contains("lockController.isEnabled"),
+                      "App Lock keeps the immediate teardown")
+        XCTAssertTrue(source.contains("networkPathDidChange()"))
+    }
+
     func testProductionGraphPersistsConnectionIntentAcrossRelaunch() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()

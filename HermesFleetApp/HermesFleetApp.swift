@@ -1,5 +1,7 @@
 import SwiftUI
 import AppIntents
+import Network
+import UIKit
 import FleetUI
 import FleetCore
 import FleetSecurity
@@ -28,6 +30,12 @@ struct HermesFleetApp: App {
     // app root (nil = System — defer to the device setting).
     @State private var appearanceController = FleetAppearanceController.shared
     @State private var themeController = FleetThemeController.shared
+    /// Speed batch: holds gateway sockets open briefly after a quick app
+    /// switch so coming back does not pay a full reconnect.
+    @State private var connectionGrace = BackgroundConnectionGrace(
+        startBackgroundTask: FleetBackgroundTask.start)
+    /// Speed batch: retries waiting gateways as soon as the network changes.
+    @State private var networkPathWatcher = FleetNetworkPathWatcher()
     #if FLEET_DEV
     // Fleet Dev only: phone side of the Apple Watch companion link.
     @State private var watchLink = FleetWatchLink()
@@ -77,6 +85,10 @@ struct HermesFleetApp: App {
                 }
             }
             .task {
+                let runtime = environment
+                networkPathWatcher.start {
+                    await runtime.networkPathDidChange()
+                }
                 HermesFleetShortcuts.updateAppShortcutParameters()
                 FleetMetricKitSubscriber.shared.register() // F0: on-device only
                 // B3: local approval notifications observe the inbox from here on.
@@ -121,9 +133,24 @@ struct HermesFleetApp: App {
             environment.setForegroundRecoveryAllowed(canRecover || carKeepsConnections)
             if phase == .background {
                 if !carKeepsConnections {
-                    environment.beginBackgroundSuspension()
+                    // Save drafts now; only the socket teardown waits.
+                    environment.conversationDrafts.flush()
+                    if lockController.isEnabled {
+                        // App Lock keeps its old posture: nothing stays
+                        // connected behind the lock screen.
+                        environment.beginBackgroundSuspension()
+                    } else {
+                        let runtime = environment
+                        connectionGrace.enterBackground {
+                            runtime.beginBackgroundSuspension()
+                        }
+                    }
                 }
-            } else if canRecover {
+                return
+            }
+            // Back before the grace window ran out: keep the sockets.
+            connectionGrace.returnToForeground()
+            if canRecover {
                 Task {
                     await environment.resumeAfterForeground()
                     await connectScriptedLiveOpsIfNeeded()
@@ -177,5 +204,73 @@ struct HermesFleetApp: App {
             await environment.connect(to: ScriptedInboxFixture.gatewayID)
         }
         #endif
+    }
+}
+
+/// Speed batch: the UIKit background task that keeps the process running for
+/// the short connection grace window after the app leaves the screen.
+enum FleetBackgroundTask {
+    @MainActor
+    private final class Token {
+        var identifier = UIBackgroundTaskIdentifier.invalid
+
+        func end() {
+            guard identifier != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(identifier)
+            identifier = .invalid
+        }
+    }
+
+    @MainActor
+    static func start(
+        onExpiration: @escaping @MainActor @Sendable () -> Void
+    ) -> (@MainActor () -> Void) {
+        let token = Token()
+        token.identifier = UIApplication.shared.beginBackgroundTask(
+            withName: "fleet.connection-grace"
+        ) {
+            MainActor.assumeIsolated {
+                onExpiration()
+                token.end()
+            }
+        }
+        return { token.end() }
+    }
+}
+
+/// Speed batch: watches the device's network path and reports a real change
+/// (a new interface, or coming back online) so waiting gateways retry at once
+/// instead of after their backoff.
+@MainActor
+final class FleetNetworkPathWatcher {
+    private var monitor: NWPathMonitor?
+    private var lastSignature: String?
+
+    func start(onChange: @escaping @MainActor @Sendable () async -> Void) {
+        guard monitor == nil else { return }
+        let monitor = NWPathMonitor()
+        self.monitor = monitor
+        monitor.pathUpdateHandler = { [weak self] path in
+            let signature = Self.signature(of: path)
+            let satisfied = path.status == .satisfied
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let previous = self.lastSignature
+                self.lastSignature = signature
+                // The first report is the current state, not a change.
+                guard let previous, previous != signature, satisfied else { return }
+                await onChange()
+            }
+        }
+        monitor.start(queue: DispatchQueue(label: "fleet.network-path"))
+    }
+
+    nonisolated private static func signature(of path: NWPath) -> String {
+        let kinds: [(NWInterface.InterfaceType, String)] = [
+            (.wifi, "wifi"), (.cellular, "cell"), (.wiredEthernet, "wired"), (.other, "other"),
+        ]
+        let used = kinds.filter { path.usesInterfaceType($0.0) }.map(\.1)
+        let status = path.status == .satisfied ? "up" : "down"
+        return status + "|" + used.joined(separator: ",")
     }
 }
