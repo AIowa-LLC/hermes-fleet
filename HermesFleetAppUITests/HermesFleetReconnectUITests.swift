@@ -36,7 +36,7 @@ final class HermesFleetReconnectUITests: XCTestCase {
         // Row badge should flip to Disconnected (brief loss of connectivity).
         let disconnected = app.staticTexts["Disconnected"].firstMatch
         XCTAssertTrue(disconnected.waitForExistence(timeout: 10),
-                      "row badge should show Disconnected after disconnect")
+                      "row badge should show Disconnected after disconnect; \(gatewayRowDiagnostics(app))")
 
         // Reconnect via the same menu.
         let menuAgain = app.descendants(matching: .any)["fleet.gateways.row.workstation.menu"]
@@ -148,6 +148,22 @@ final class HermesFleetReconnectUITests: XCTestCase {
         app.launchEnvironment["HERMES_FLEET_NAV_RESET"] = "1"
     }
 
+    /// Failure context for the Disconnected badge wait: whether the menu item
+    /// is still on screen, which status words are visible, and the Workstation
+    /// row's part of the element tree. Holds fixture names only.
+    private func gatewayRowDiagnostics(_ app: XCUIApplication) -> String {
+        let statuses = ["Online", "Connected", "Connecting", "Reconnecting", "Disconnected", "Offline"]
+            .filter { app.staticTexts[$0].exists }
+        let rowLines = app.debugDescription
+            .split(separator: "\n")
+            .filter { $0.localizedCaseInsensitiveContains("workstation")
+                || $0.contains("Disconnect") || $0.contains("Reconnect") }
+            .prefix(10)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+        return "disconnectItemShown=\(app.buttons["Disconnect"].exists) "
+            + "statuses=\(statuses) tree: \(rowLines.joined(separator: " | "))"
+    }
+
     private func establishGatewayConnectionIntent(_ app: XCUIApplication) {
         UITabNavigation.openGatewaysTab(app)
         let menu = app.descendants(matching: .any)
@@ -157,7 +173,8 @@ final class HermesFleetReconnectUITests: XCTestCase {
         let disconnect = app.buttons["Disconnect"].firstMatch
         XCTAssertTrue(disconnect.waitForExistence(timeout: 5))
         disconnect.tap()
-        XCTAssertTrue(app.staticTexts["Disconnected"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Disconnected"].firstMatch.waitForExistence(timeout: 10),
+                      "row badge should show Disconnected after disconnect; \(gatewayRowDiagnostics(app))")
 
         let reconnectMenu = app.descendants(matching: .any)
             .matching(identifier: "fleet.gateways.row.workstation.menu").firstMatch

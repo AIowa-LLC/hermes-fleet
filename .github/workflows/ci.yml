@@ -26,7 +26,7 @@ jobs:
     name: Static guards (xcodegen drift, boundaries, safety, gitleaks)
     runs-on: xcode-27
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -37,8 +37,8 @@ jobs:
         run: |
           actual_xcode="$(xcodebuild -version)"
           printf '%s\n' "$actual_xcode"
-          test "$actual_xcode" = $'Xcode 27.0\nBuild version 27A266a'
-          test "$(xcrun --sdk iphonesimulator --show-sdk-version)" = "27.0"
+          test "$actual_xcode" = $'Xcode 27.2\nBuild version 27B52'
+          test "$(xcrun --sdk iphonesimulator --show-sdk-version)" = "27.2"
       - name: Install tools (xcodegen, gitleaks)
         # Both tools are pinned by version and SHA-256 so a Homebrew bump can't
         # change CI behaviour (xcodegen 2.48.0 broke the drift gate in Nov 2026).
@@ -108,7 +108,7 @@ jobs:
     name: Package tests (FleetCore, Networking, Persistence, Security)
     runs-on: xcode-27
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     timeout-minutes: 25
     steps:
       - name: Checkout
@@ -130,7 +130,7 @@ jobs:
     name: Hosted unit tests (HermesFleetAppTests)
     runs-on: xcode-27
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       HERMES_FLEET_LANE_SIM: "1"
     timeout-minutes: 40
     steps:
@@ -143,6 +143,9 @@ jobs:
         run: bash scripts/c1_units.sh
       - name: Retain exact-candidate hosted unit diagnostics
         if: always() && steps.unit_tests.outputs.diagnostics_dir != ''
+        # A slow upload must not run the job into its limit: a job cancelled
+        # there keeps no log, including the unit phase's stall evidence.
+        timeout-minutes: 5
         uses: actions/upload-artifact@v4
         with:
           name: unit-test-diagnostics-attempt-${{ github.run_attempt }}
@@ -158,7 +161,7 @@ jobs:
     if: github.event_name == 'merge_group'
     runs-on: xcode-27
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       HERMES_FLEET_LANE_SIM: "1"
     timeout-minutes: 45
     steps:
@@ -193,7 +196,7 @@ jobs:
     if: github.event_name == 'merge_group'
     runs-on: xcode-27
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       HERMES_FLEET_LANE_SIM: "1"
     # The released Xcode 27 image needs more fresh-build and simulator time
     # than the historical runtime weights. Keep every selected test, the

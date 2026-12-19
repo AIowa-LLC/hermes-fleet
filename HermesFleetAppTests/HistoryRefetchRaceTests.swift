@@ -15,21 +15,44 @@ final class HistoryRefetchRaceTests: XCTestCase {
         private let lock = NSLock()
         private var waiting: [Int: CheckedContinuation<[SessionMessage], Never>] = [:]
         private var ready: [Int: [SessionMessage]] = [:]
+        private var cancelled: Set<Int> = []
         private var calls = 0
         private var scoped = 0
+        private var lastScoped: Int?
+        private var inFlight = 0
         var callCount: Int { lock.withLock { calls } }
         /// Requests issued while a `RefetchScope` label was set on the calling task.
         var scopedCallCount: Int { lock.withLock { scoped } }
+        /// The index of the newest request issued under a `RefetchScope` label,
+        /// so a test releases the request it started and not one left over
+        /// from the conversation's own open.
+        var lastScopedIndex: Int? { lock.withLock { lastScoped } }
+        /// History requests that have started and not yet returned.
+        var inFlightCount: Int { lock.withLock { inFlight } }
         func nextIndex() -> Int { lock.withLock { defer { calls += 1 }; return calls } }
-        func recordScoped() { lock.withLock { scoped += 1 } }
+        func recordScoped(_ index: Int) { lock.withLock { scoped += 1; lastScoped = index } }
+        func began() { lock.withLock { inFlight += 1 } }
+        func ended() { lock.withLock { inFlight -= 1 } }
+        /// Suspends until the test releases `index`. A cancelled caller is
+        /// answered with no messages, as a real cancelled read would end, so a
+        /// cancelled request can never hold the whole test run open.
         func wait(_ index: Int) async -> [SessionMessage] {
-            await withCheckedContinuation { (c: CheckedContinuation<[SessionMessage], Never>) in
-                let result: [SessionMessage]? = lock.withLock {
-                    if let r = ready.removeValue(forKey: index) { return r }
-                    waiting[index] = c
-                    return nil
+            await withTaskCancellationHandler {
+                await withCheckedContinuation { (c: CheckedContinuation<[SessionMessage], Never>) in
+                    let result: [SessionMessage]? = lock.withLock {
+                        if let r = ready.removeValue(forKey: index) { return r }
+                        if cancelled.contains(index) { return [] }
+                        waiting[index] = c
+                        return nil
+                    }
+                    if let result { c.resume(returning: result) }
                 }
-                if let result { c.resume(returning: result) }
+            } onCancel: {
+                let c: CheckedContinuation<[SessionMessage], Never>? = lock.withLock {
+                    cancelled.insert(index)
+                    return waiting.removeValue(forKey: index)
+                }
+                c?.resume(returning: [])
             }
         }
         func release(_ index: Int, _ messages: [SessionMessage]) {
@@ -97,8 +120,10 @@ final class HistoryRefetchRaceTests: XCTestCase {
         func replayAfterReconnect() async throws -> [ReplayOutcome] { [.nothingToReplay] }
         func subscribeToGaps() -> AsyncStream<EventGap> { gapStream }
         func fetchSessionHistory(sessionID: String) async throws -> SessionHistory {
-            if RefetchScope.label != nil { gates.recordScoped() }
             let index = gates.nextIndex()
+            if RefetchScope.label != nil { gates.recordScoped(index) }
+            gates.began()
+            defer { gates.ended() }
             if failIndices.contains(index) { throw ReplayError.rpcFailed("history unavailable") }
             let messages: [SessionMessage]
             if let immediate {
@@ -140,6 +165,13 @@ final class HistoryRefetchRaceTests: XCTestCase {
         model.gapSleep = { clock.advance($0) }
         await model.start()
         try await Task.sleep(for: .milliseconds(400))
+        // A slow host can still be running the open's own history request
+        // after the pause. Let it answer from `immediate` before gating, or it
+        // takes the first gate and the test releases the wrong request.
+        let deadline = Date().addingTimeInterval(30)
+        while model.isHistoryHydrationInProgress || session.gates.inFlightCount > 0, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
         session.immediate = nil
         return (session, model)
     }
@@ -385,11 +417,17 @@ final class HistoryRefetchRaceTests: XCTestCase {
 
     func testCancellationDuringTheRequestAppliesNothing() async throws {
         let (session, model) = try await makeFixture()
-        let base = session.gates.callCount
-        let task = Task { await model.refetchAuthoritativeHistory(sessionID: "s1") }
-        _ = await waitUntil { session.gates.callCount == base + 1 }
+        let task = Task {
+            await RefetchScope.$label.withValue("cancel") {
+                await model.refetchAuthoritativeHistory(sessionID: "s1")
+            }
+        }
+        let started = await waitUntil(30) { session.gates.lastScopedIndex != nil }
+        XCTAssertTrue(started, "the refetch's own history request should start")
         task.cancel()
-        session.gates.release(base, [msg("SHOULD-NOT-APPEAR")])
+        if let index = session.gates.lastScopedIndex {
+            session.gates.release(index, [msg("SHOULD-NOT-APPEAR")])
+        }
         let outcome = await task.value
         XCTAssertEqual(outcome, .cancelled)
         XCTAssertFalse(texts(model).contains("SHOULD-NOT-APPEAR"))
