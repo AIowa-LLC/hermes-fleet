@@ -33,14 +33,29 @@ final class RefinementPhase4Tests: XCTestCase {
         XCTAssertTrue(license.contains("MIT License"), "the copy says MIT-licensed")
     }
 
-    /// "No middleman": no app code registers with the push relay. If the relay
-    /// ships, this fails on purpose — revisit the first-run copy before
-    /// changing this test.
-    func testNoMiddlemanClaimHoldsWhileThePushRelayIsUnwired() {
-        let offenders = (swiftSources(under: "Packages") + swiftSources(under: "HermesFleetApp"))
+    /// "No middleman": the connection to a gateway never goes through a relay.
+    /// The push relay is used only to register opt-in notifications: the
+    /// relay key id is made in exactly one place, the push registrar's
+    /// composition, and push starts off.
+    func testNoMiddlemanClaimHoldsWithPushOnlyThroughTheOptInRelay() throws {
+        let callers = (swiftSources(under: "Packages") + swiftSources(under: "HermesFleetApp"))
             .filter { !$0.path.contains("/Tests/") && $0.text.contains("RelayKeyID.generate(") }
-            .map(\.path)
-        XCTAssertEqual(offenders, [], "a relay in the connection path contradicts \"No middleman\"")
+        XCTAssertEqual(callers.map { URL(fileURLWithPath: $0.path).lastPathComponent }, ["FleetServiceGraph.swift"],
+                       "a relay anywhere but push registration contradicts \"No middleman\"")
+        let graph = try XCTUnwrap(callers.first?.text)
+        let start = try XCTUnwrap(graph.range(of: "static func makePushNotifications("))
+        let use = try XCTUnwrap(graph.range(of: "RelayKeyID.generate("))
+        XCTAssertGreaterThan(use.lowerBound, start.lowerBound, "the relay key id belongs to push registration")
+        let next = graph[start.upperBound...].range(of: "static func ")
+        XCTAssertLessThan(use.lowerBound, next?.lowerBound ?? graph.endIndex)
+
+        let controller = try String(
+            contentsOf: repoRoot.appendingPathComponent(
+                "Packages/FleetUI/Sources/FleetUI/PushNotificationsController.swift"),
+            encoding: .utf8)
+        XCTAssertTrue(controller.contains("self.isEnabled = defaults.bool(forKey: Self.enabledKey)"),
+                      "push starts off until the user turns it on")
+        XCTAssertTrue(OnboardingTrustPoints.points.last?.detail.contains("Opt-in push") == true)
     }
 
     /// "Your password goes only to this server and isn't saved": owner sign-in

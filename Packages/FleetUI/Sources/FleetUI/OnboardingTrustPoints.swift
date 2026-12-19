@@ -10,8 +10,9 @@ import SwiftUI
 ///   server's own `auth/password-login`;
 /// - Fleet has no account system of its own;
 /// - nothing sits between the phone and the server: there is no Fleet relay or
-///   cloud service in the connection path (the push relay in `RelayKeyID` is a
-///   design that nothing calls yet — revisit this copy if it ships).
+///   cloud service in the connection path. The push relay carries only opt-in
+///   notifications (Settings > Push, off by default), sealed to the phone's key,
+///   and is never part of a gateway connection.
 struct OnboardingTrustPoints: View {
     struct Point: Identifiable, Equatable {
         let id: String
@@ -31,7 +32,7 @@ struct OnboardingTrustPoints: View {
               detail: "Nothing to sign up for. There is no Fleet login.",
               systemImage: "person.crop.circle.badge.xmark"),
         Point(id: "no-middleman", title: "No middleman",
-              detail: "No relay or cloud between your phone and your server.",
+              detail: "Direct to your server. Opt-in push alerts are sealed end to end.",
               systemImage: "arrow.left.arrow.right"),
     ]
 
