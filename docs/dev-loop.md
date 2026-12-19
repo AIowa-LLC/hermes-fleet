@@ -90,8 +90,11 @@ Job ceilings are safety limits, not speed promises: static 15 minutes, packages
 25, units 40, focused partitions 150, critical smoke 45, deep shards 150. Measure
 actual runtimes before tightening these or changing shard balance. Hosted units
 and simulator startup can still dominate. CI and the deep UI lane select the `xcode-27` hosted image and the released
-Xcode **27.0 / 27A266a** explicitly, matching DEV19's retained archives and local
-validation. The static/deep lanes reject a different compiler or simulator SDK.
+Xcode **27.2 / 27B52** explicitly. The static/deep lanes reject a different compiler or simulator SDK.
+From the image's 2026-12-16 update onward, UI jobs pinned to Xcode 27.0 ran far
+slower than before and hit their time limits, on main too; the same critical
+smoke under a newer Xcode finished in its usual time, so CI moved off 27.0.
+DEV19's retained archives and local validation were made with Xcode 27.0 (27A266a).
 Simulator jobs use the existing per-checkout lane helper so they create the
 required device instead of depending on the image's pre-created device names.
 UI lanes explicitly boot that device and wait for `simctl bootstatus -b` before
@@ -191,7 +194,7 @@ suites from the recorded Build 90 source. Environmental suites still require
 their real gateway/device context and are not silently counted as CI passes.
 The five-way deep workflow keeps the release line's historical runtime weights;
 these predate build reuse and are balancing inputs, not speed forecasts.
-Package baselines are 942 core, 807 networking, 74 persistence, and 68
+Package baselines are 958 core, 808 networking, 74 persistence, and 68
 security tests (XCTest, measured with `swift test`; core also carries 21
 Swift Testing cases). These include the Live Ops runtime, cold-transport,
 cross-process reporting, structured ownership-refusal, and frozen-clock

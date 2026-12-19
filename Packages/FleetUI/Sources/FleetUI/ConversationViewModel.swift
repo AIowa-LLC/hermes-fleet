@@ -1217,6 +1217,7 @@ public final class ConversationViewModel {
             return
         }
         guard isCurrent(token) else { return }
+        SessionLifecycleLog.reconnectStep(.connected)
         var refreshHistoryAfterRecovery = false
         var resumedExistingSession = false
         if openedSessionID == nil {
@@ -1231,8 +1232,10 @@ public final class ConversationViewModel {
             refreshHistoryAfterRecovery = refresh
             resumedExistingSession = true
         }
+        SessionLifecycleLog.reconnectStep(.resumed)
         await runReplayHydration(fencedBy: token)
         guard token == operationGeneration else { return }
+        SessionLifecycleLog.reconnectStep(.replayed)
         if refreshHistoryAfterRecovery, let sessionID = openedSessionID {
             await refetchAuthoritativeHistory(sessionID: sessionID, fencedBy: token)
             guard token == operationGeneration else { return }
@@ -1242,6 +1245,7 @@ public final class ConversationViewModel {
             guard token == operationGeneration else { return }
         }
         phase = .ready
+        SessionLifecycleLog.reconnectStep(.ready)
     }
 
     /// Explicit user action after a 4401 close (M11 — NEVER silent retry).

@@ -39,7 +39,10 @@ final class R10AttachmentTrayUITests: XCTestCase {
         selectedAction: XCUIElement,
         pickerName: String
     ) -> XCUIElement {
-        let deadline = Date().addingTimeInterval(20)
+        // The pickers load an out-of-process view before they appear, and the
+        // app allows that up to 10 seconds per request; on a loaded CI Mac
+        // each accessibility query also takes seconds. Leave room for both.
+        let deadline = Date().addingTimeInterval(45)
         let filesBrowser = app.otherElements
             .matching(NSPredicate(format: "identifier BEGINSWITH %@", "DOC.browsingRoot Source:"))
             .firstMatch
@@ -93,7 +96,33 @@ final class R10AttachmentTrayUITests: XCTestCase {
             hierarchy.lifetime = .keepAlways
             activity.add(hierarchy)
         }
-        XCTFail("\(pickerName) picker should dismiss Add and expose a Cancel control within 20 seconds")
+        // Name the state in the failure line itself, so the CI log says which
+        // step stalled even when the result bundle can't be downloaded.
+        let state = [
+            "addActionStillShown=\(selectedAction.exists)",
+            "filesBrowser=\(filesBrowser.exists)",
+            "filesCancel=\(filesCloseButton.exists)",
+            "photosBar=\(photosPickerNavigationBar.exists)",
+            "photosCancel=\(photoCancelButton.exists)",
+            "photosCancelHittable=\(photoCancelButton.exists && photoCancelButton.isHittable)",
+        ].joined(separator: " ")
+        // The app's own record of the hand-off (HERMES_FLEET_ADD_TRACE=1):
+        // which step it reached, so a CI log alone shows where it stopped.
+        let traceProbe = app.descendants(matching: .any)
+            .matching(identifier: "fleet.conversation.attach.trace")
+            .firstMatch
+        let trace = traceProbe.exists ? traceProbe.label : "unavailable"
+        // Where the picker went, if not where this query looks: any picker
+        // or Cancel lines in the host tree, and whether the Files service
+        // came up as its own process. Fixture data only.
+        let pickerLines = app.debugDescription
+            .split(separator: "\n")
+            .filter { $0.contains("DOC.") || $0.contains("Cancel") || $0.contains("Browse") || $0.contains("Photos") }
+            .prefix(8)
+            .map { String($0.trimmingCharacters(in: .whitespaces).prefix(140)) }
+            .joined(separator: " || ")
+        let documentsState = XCUIApplication(bundleIdentifier: "com.apple.DocumentsApp").state.rawValue
+        XCTFail("\(pickerName) picker should dismiss Add and expose a Cancel control within 45 seconds [\(state) documentsApp=\(documentsState)] trace: \(trace) tree: \(pickerLines.isEmpty ? "none" : pickerLines)")
         return pickerName == "File" ? filesCloseButton : photoCancelButton
     }
 
@@ -249,6 +278,7 @@ final class R10AttachmentTrayUITests: XCTestCase {
     func testAddActionsPresentAndCanReopenSystemPickers() throws {
         let app = XCUIApplication()
         app.launchEnvironment["HERMES_FLEET_NAV_RESET"] = "1"
+        app.launchEnvironment["HERMES_FLEET_ADD_TRACE"] = "1"
         app.launch()
         openConversation(app)
 

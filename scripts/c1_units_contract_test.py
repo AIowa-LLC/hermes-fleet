@@ -23,6 +23,20 @@ if args == ["-version"]:
     sys.exit(0)
 Path(os.environ["MOCK_ARGS"]).write_text(json.dumps(args))
 mode = os.environ.get("MOCK_MODE", "success")
+if mode == "hang":
+    import time
+    print("Test Case '-[FixtureTests testHangs]' started.", flush=True)
+    time.sleep(600)
+if mode in ("slow-finish", "slow-finish-failed"):
+    import time
+    verdict = "failed" if mode == "slow-finish-failed" else "passed"
+    failures = 1 if mode == "slow-finish-failed" else 0
+    print("Test Case '-[FixtureTests testOne]' started.")
+    if failures:
+        print("Test Case '-[FixtureTests testOne]' failed (0.001 seconds).")
+    print(f"Test Suite 'All tests' {verdict} at 2026-01-01 00:00:00.000.")
+    print(f"\t Executed 3 tests, with {failures} failures (0 unexpected) in 0.1 (0.1) seconds", flush=True)
+    time.sleep(600)
 if mode == "infrastructure":
     print("error: synthetic simulator unavailable")
     sys.exit(70)
@@ -174,6 +188,33 @@ class HostedUnitDiagnosticsContracts(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIsNone(directory)
         self.assertFalse(self.args_path.exists())
+
+    def test_silent_hung_test_is_reported_stalled_with_its_name(self):
+        result, _ = self.invoke("hang", HERMES_FLEET_UNIT_IDLE_SECONDS="2",
+                                HERMES_FLEET_UNIT_WALL_SECONDS="60")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("STALLED: no test output", result.stdout)
+        self.assertIn("testHangs", result.stdout)
+
+    def test_run_still_testing_at_the_wall_is_reported_stalled(self):
+        result, _ = self.invoke("hang", HERMES_FLEET_UNIT_WALL_SECONDS="3")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("STALLED: no result after", result.stdout)
+
+    def test_finished_passing_run_slow_to_exit_passes_from_its_log(self):
+        result, _ = self.invoke("slow-finish", HERMES_FLEET_UNIT_IDLE_SECONDS="1",
+                                HERMES_FLEET_UNIT_WALL_SECONDS="3")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("STALLED", result.stdout)
+        self.assertIn("every test finished", result.stdout)
+        self.assertIn("SUCCEEDED", result.stdout)
+
+    def test_finished_failing_run_slow_to_exit_still_fails(self):
+        result, _ = self.invoke("slow-finish-failed", HERMES_FLEET_UNIT_IDLE_SECONDS="1",
+                                HERMES_FLEET_UNIT_WALL_SECONDS="3")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("FAILED", result.stdout)
+        self.assertIn("testOne", result.stdout)
 
     def test_workflow_upload_is_exact_directory_and_runs_after_failure(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text()

@@ -623,10 +623,14 @@ public actor GatewayWebSocketTransport: HermesTransport {
             sleep: sleep,
             jitter: jitter
         ) { attemptTimeout in
-            try await self.send(
+            // A policy's per-attempt timeout may shorten a read, never stretch
+            // it past the connection's own `requestTimeout`: a transport set
+            // to give up after 3s must not sit 30s on each of three attempts.
+            let configured = self.config.requestTimeout
+            return try await self.send(
                 method: method,
                 params: params,
-                timeout: attemptTimeout ?? self.config.requestTimeout
+                timeout: attemptTimeout.map { min($0, configured) } ?? configured
             )
         }
     }

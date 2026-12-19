@@ -154,6 +154,9 @@ public struct ConversationView: View {
     @State private var showingFileImporter = false
     @State private var showingAddActions = false
     @State private var pendingAddPresentation: PendingAddPresentation?
+    /// UI-test breadcrumbs for the Add dialog's picker hand-off (simulator
+    /// debug builds with `HERMES_FLEET_ADD_TRACE=1` only).
+    @State private var addTrace: [String] = []
     @State private var isResolvingPickedAttachment = false
     /// R10-T5: the pending attachment whose preview sheet is presented.
     @State private var previewingAttachment: ConversationViewModel.PendingAttachment?
@@ -346,7 +349,11 @@ public struct ConversationView: View {
         .onChange(of: scenePhase) { _, phase in
             // Active also retries a protected-file write deferred while locked.
             environment.conversationDrafts.flush()
-            if phase != .active {
+            // Only backgrounding cancels the Add hand-off. Inactive is
+            // transient (a system picker closing, Control Center) and must
+            // not swallow the choice the user just made.
+            if phase == .background {
+                if pendingAddPresentation != nil { traceAdd("cleared:background") }
                 pendingAddPresentation = nil
                 showingAddActions = false
             }
@@ -354,6 +361,7 @@ public struct ConversationView: View {
         .fleetHaptic(.send, trigger: sendPulse)
         .fleetHaptic(.failure, trigger: viewModel?.errorMessage != nil) { _, failed in failed }
         .background(theme.background.ignoresSafeArea())
+        .overlay(alignment: .bottomLeading) { addTraceProbe }
     }
 
     // MARK: Canvas
@@ -434,11 +442,11 @@ public struct ConversationView: View {
         // dismiss it before a nested presentation request is delivered.
         .confirmationDialog("Add to message", isPresented: $showingAddActions, titleVisibility: .visible) {
             Button("Photo…", systemImage: "photo") {
-                pendingAddPresentation = .photo
+                requestAddPresentation(.photo)
             }
             .accessibilityIdentifier("fleet.conversation.attach.photo")
             Button("File or PDF…", systemImage: "doc") {
-                pendingAddPresentation = .file
+                requestAddPresentation(.file)
             }
             .accessibilityIdentifier("fleet.conversation.attach.file")
             let previousPrompts = model.transcript
@@ -552,23 +560,117 @@ public struct ConversationView: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: showingJumpToLatest)
     }
 
+    /// Record the Add dialog's choice. SwiftUI may report the dialog closed
+    /// before or after it runs the button's action, so the action also starts
+    /// the hand-off when the dialog has already closed.
+    private func requestAddPresentation(_ presentation: PendingAddPresentation) {
+        traceAdd("tap:\(presentation) dialog=\(showingAddActions) phase=\(scenePhase)")
+        pendingAddPresentation = presentation
+        if !showingAddActions { presentPendingAddPresentation() }
+    }
+
     /// Consume the attachment action only after the Add dialog has closed.
     /// Keeping this as pending state avoids competing system presentations;
     /// disappearance or backgrounding clears it before a picker can appear.
+    /// The picker is requested only once UIKit has finished animating the
+    /// dialog away, and asked for again if UIKit still drops it: either
+    /// failure left Add's Photo… and File or PDF… doing nothing now and then.
     private func presentPendingAddPresentation() {
-        guard scenePhase == .active else {
+        guard scenePhase != .background else {
+            if pendingAddPresentation != nil { traceAdd("dropped:background") }
             pendingAddPresentation = nil
             return
         }
-        guard let pending = pendingAddPresentation else { return }
-        pendingAddPresentation = nil
-        switch pending {
-        case .photo:
-            selectedPhoto = nil
-            showingPhotoPicker = true
-        case .file:
-            showingFileImporter = true
+        guard pendingAddPresentation != nil else { return }
+        Task { @MainActor in
+            let waited = await SystemPresentationGate.waitUntilIdle()
+            // Backgrounding or leaving the chat clears the pending choice.
+            guard !showingAddActions, let pending = pendingAddPresentation else {
+                traceAdd("skip dialog=\(showingAddActions) pending=\(pendingAddPresentation != nil)")
+                return
+            }
+            pendingAddPresentation = nil
+            traceAdd("idle:\(waited.components.seconds * 1000 + waited.components.attoseconds / 1_000_000_000_000_000)ms")
+            await presentAddPicker(pending)
         }
+    }
+
+    /// Show the chosen system picker, and confirm UIKit really put it on
+    /// screen. A dropped request leaves the binding true with nothing shown,
+    /// so a later request would change nothing; reset it and ask again.
+    private func presentAddPicker(_ pending: PendingAddPresentation) async {
+        for attempt in 1...3 {
+            let before = SystemPresentationGate.topPresentations()
+            switch pending {
+            case .photo:
+                selectedPhoto = nil
+                showingPhotoPicker = true
+            case .file:
+                showingFileImporter = true
+            }
+            if await SystemPresentationGate.waitForNewPresentation(
+                since: before, timeout: SystemPresentationGate.pickerPresentationTimeout) {
+                traceAdd("shown:\(pending) try=\(attempt)")
+                return
+            }
+            // A slow device can still be mid-presentation when the first wait
+            // ends. Never cancel a presentation in flight: let it settle, then
+            // look again before deciding the request was dropped.
+            if SystemPresentationGate.isTransitioning() {
+                let settled = await SystemPresentationGate.waitUntilIdle(timeout: .seconds(6))
+                traceAdd("settling:\(pending) try=\(attempt) \(settled.components.seconds)s")
+                if await SystemPresentationGate.waitForNewPresentation(since: before, timeout: .seconds(1)) {
+                    traceAdd("shown:\(pending) try=\(attempt) late")
+                    return
+                }
+            }
+            let stillRequested = pending == .photo ? showingPhotoPicker : showingFileImporter
+            guard stillRequested, scenePhase != .background else {
+                traceAdd("ended:\(pending) try=\(attempt)")
+                return
+            }
+            #if DEBUG && targetEnvironment(simulator)
+            traceAdd("unshown:\(pending) try=\(attempt) \(SystemPresentationGate.describeWindows())")
+            #else
+            traceAdd("unshown:\(pending) try=\(attempt)")
+            #endif
+            switch pending {
+            case .photo: showingPhotoPicker = false
+            case .file: showingFileImporter = false
+            }
+            try? await Task.sleep(for: .milliseconds(150))
+            await SystemPresentationGate.waitUntilIdle()
+        }
+    }
+
+    private func traceAdd(_ event: String) {
+        #if DEBUG && targetEnvironment(simulator)
+        guard Self.addTraceEnabled else { return }
+        addTrace.append(event)
+        if addTrace.count > 24 { addTrace.removeFirst(addTrace.count - 24) }
+        #else
+        _ = event
+        #endif
+    }
+
+    #if DEBUG && targetEnvironment(simulator)
+    private static let addTraceEnabled =
+        ProcessInfo.processInfo.environment["HERMES_FLEET_ADD_TRACE"] == "1"
+    #endif
+
+    /// The Add hand-off trace, readable by UI tests and invisible on screen.
+    @ViewBuilder
+    private var addTraceProbe: some View {
+        #if DEBUG && targetEnvironment(simulator)
+        if Self.addTraceEnabled {
+            Text(addTrace.isEmpty ? "none" : addTrace.joined(separator: " > "))
+                .foregroundStyle(.clear)
+                .frame(width: 1, height: 1)
+                .clipped()
+                .allowsHitTesting(false)
+                .accessibilityIdentifier("fleet.conversation.attach.trace")
+        }
+        #endif
     }
 
     /// Floating jump-to-latest chevron — zero permanent chrome: it renders
