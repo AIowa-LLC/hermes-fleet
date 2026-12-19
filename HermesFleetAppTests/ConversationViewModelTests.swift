@@ -1173,17 +1173,25 @@ final class ConversationViewModelTests: XCTestCase {
         await viewModel.start()
 
         // Turn 1 completes normally.
-        await viewModel.send("first")
+        let sentFirst = await viewModel.send("first")
+        XCTAssertTrue(sentFirst)
         scripted.push(.messageStart(sessionID: "s-1"))
         scripted.push(.messageDelta(sessionID: "s-1", text: "one", rendered: nil))
         scripted.push(.messageComplete(sessionID: "s-1", text: "one", status: nil, error: nil))
-        await flush()
+        // The delta can render "one" before message.complete is consumed; a
+        // busy runner needs more than one short flush to end the turn, and
+        // send() refuses a second turn while the first still streams.
+        let firstTurnEnded = await waitUntil(timeout: .seconds(10)) {
+            !viewModel.isStreaming && viewModel.phase == .ready
+        }
+        XCTAssertTrue(firstTurnEnded, "turn 1 should finish streaming")
         XCTAssertEqual(viewModel.transcript.last?.kind, .assistant)
         XCTAssertEqual(viewModel.transcript.last?.text, "one")
         XCTAssertNil(viewModel.transcript.last?.detail)
 
         // Turn 2: reasoning arrives BEFORE message.start (live wire order).
-        await viewModel.send("second")
+        let sentSecond = await viewModel.send("second")
+        XCTAssertTrue(sentSecond, "turn 2 should be accepted once turn 1 has ended")
         scripted.push(.reasoningDelta(sessionID: "s-1", text: "thinking "))
         scripted.push(.reasoningDelta(sessionID: "s-1", text: "hard"))
         await flush()
@@ -1195,7 +1203,10 @@ final class ConversationViewModelTests: XCTestCase {
         scripted.push(.messageStart(sessionID: "s-1"))
         scripted.push(.messageDelta(sessionID: "s-1", text: "two", rendered: nil))
         scripted.push(.messageComplete(sessionID: "s-1", text: "two", status: nil, error: nil))
-        await flush()
+        let secondTurnEnded = await waitUntil(timeout: .seconds(10)) {
+            !viewModel.isStreaming && viewModel.phase == .ready
+        }
+        XCTAssertTrue(secondTurnEnded, "turn 2 should finish streaming")
 
         // Turn 2's assistant row carries the reasoning; turn 1's does not.
         let assistants = viewModel.transcript.filter { $0.kind == .assistant }
