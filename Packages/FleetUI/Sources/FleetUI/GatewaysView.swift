@@ -477,6 +477,10 @@ private struct GatewayRowView: View {
         }
     }
 
+    /// Width the full row's name and endpoint column claims when ViewThatFits
+    /// decides between the full and compact rows (see `fullRow`).
+    private static let fullRowTextIdealWidth: CGFloat = 96
+
     private func fullRow(state: GatewayConnectionState) -> some View {
         HStack(spacing: 12) {
             Image(systemName: "server.rack")
@@ -505,7 +509,14 @@ private struct GatewayRowView: View {
                         .accessibilityLabel("Authentication configured")
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // ViewThatFits measures each variant at its ideal width. Without an
+            // ideal width here the text column reports the whole unwrapped endpoint,
+            // so on the iOS 27.2 runtime a row with a wider badge ("Disconnected")
+            // already "didn't fit" at default text size and fell back to the
+            // icon-only compact row. Measure the column at a fixed minimum instead:
+            // the choice then turns on the badge and menu, which grow with Dynamic
+            // Type, and the name still takes all the width the row actually has.
+            .frame(minWidth: 0, idealWidth: Self.fullRowTextIdealWidth, maxWidth: .infinity, alignment: .leading)
             .layoutPriority(1)
             .accessibilityElement(children: .combine)
 
