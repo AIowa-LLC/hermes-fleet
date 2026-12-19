@@ -57,6 +57,7 @@
 		2A13B025D32EF8520B9DA098 /* ArtifactsDestinationUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59F155E0A2BEF2BF7DA311A3 /* ArtifactsDestinationUITests.swift */; };
 		2A799A76FD4BAA877BA8F2AD /* ScriptedCreateFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8DF5B94BC0B059D55DDF707 /* ScriptedCreateFlowTests.swift */; };
 		2C1CA3847CBD066D704AE4C8 /* FleetCoreLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 484982E3D802092C667BDF10 /* FleetCoreLogicTests.swift */; };
+		2C379DE95984FB983625953F /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD5A8737C6A4AFE54CBF2796 /* NotificationService.swift */; };
 		2FAB6479B1024179FC62B75F /* SplashOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 171DB809769D21B3E41B0561 /* SplashOverlayView.swift */; };
 		30D0996301BA2F3169E25851 /* ConversationFindPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06C13D7ACD7907924B2DAD22 /* ConversationFindPolicyTests.swift */; };
 		3144AA84AD28AA9738D7D690 /* BotRosterSlice2UITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74C2D0202C4833017A3A976A /* BotRosterSlice2UITests.swift */; };
@@ -116,6 +117,7 @@
 		658EFD3C965298877A7A1D63 /* ManagementPanesViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0DB1D96996A146D5EC96A8 /* ManagementPanesViewModelTests.swift */; };
 		6695B05F344061974311E9DB /* Build46StabilizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C56E535B8AFBD6FB83AC591F /* Build46StabilizationTests.swift */; };
 		6797022A8029048FEAA7EA69 /* FOS2GatewayScopingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 611B38ADDEA10100322CB58F /* FOS2GatewayScopingTests.swift */; };
+		69486C2B521BB9556D62416C /* FleetSecurity in Frameworks */ = {isa = PBXBuildFile; productRef = 26EA19B172F2323D8BAC7853 /* FleetSecurity */; };
 		6A440418F7ACD1D16739ACFE /* RefinementPhase2Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D62FC1B0197E24175FA6CAB5 /* RefinementPhase2Tests.swift */; };
 		6AC11F4E4AB93D71284181CC /* P2GatewayFormDraftUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73276D7D335DD1FFAF4D238A /* P2GatewayFormDraftUITests.swift */; };
 		6AC7FDB9D7DE509A16915205 /* R10VoiceUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E4B9CA2708C4F6346F45A41 /* R10VoiceUITests.swift */; };
@@ -168,6 +170,7 @@
 		9DFD3E28AD516305625E666C /* ImageGenerationAnimationViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 284277082C44612F1C58CE76 /* ImageGenerationAnimationViewModelTests.swift */; };
 		9E69A72E4A58215B199F4001 /* FleetInboxFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = D083E7E1821DF8F32B211C5D /* FleetInboxFixture.swift */; };
 		9F86CCB2714C5FEDD86976E8 /* VoiceIO.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36FAEE832413ACBA6AF7F206 /* VoiceIO.swift */; };
+		A0ECF707105E13EF907D5D68 /* HermesFleetNotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 04263D7076FC902C019658E0 /* HermesFleetNotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		A15A5D33C92B2674694C05C7 /* DiagnosticsRecorderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4003F6DBD81C5CCA2C563A8C /* DiagnosticsRecorderTests.swift */; };
 		A2B84AE3662AEC98EC77C3EE /* RT4RosterEmptyStateUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34781F74AFD460D82B873234 /* RT4RosterEmptyStateUITests.swift */; };
 		A30C40873CA4C5467C0066AD /* HostedRoomProviderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3949C880A594F823F6DF19E5 /* HostedRoomProviderTests.swift */; };
@@ -194,6 +197,7 @@
 		B0D8C00E8769592687D1B510 /* FOS5BotsGroupsChatsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7476BD8D66AF84CF099DA07 /* FOS5BotsGroupsChatsTests.swift */; };
 		B1306E98F67503207DCCAC67 /* F1FailureCopyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EDD0C9EA5DA66D6FA4D2F1C /* F1FailureCopyTests.swift */; };
 		B150BEB12BA54BE4B0CBBDFF /* B43NavigationEditingUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDBEE1039AEE8DB23313A2B0 /* B43NavigationEditingUITests.swift */; };
+		B17CC3294E25286399E239C7 /* FleetClientKit in Frameworks */ = {isa = PBXBuildFile; productRef = F0AC239B679B186758200843 /* FleetClientKit */; };
 		B1AB16A9F5EB927CD0BADA2C /* H2HealthDashboardUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81A1A63C6F0F29A8454980F6 /* H2HealthDashboardUITests.swift */; };
 		B370F267CF80B8A8161A8527 /* FleetWing.icon in Resources */ = {isa = PBXBuildFile; fileRef = 9A05382B633430B51638CBE2 /* FleetWing.icon */; };
 		B43425B083F862091F76937C /* U6ConversationSkinTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EB7D7B5572E537B3CCA3553 /* U6ConversationSkinTests.swift */; };
@@ -245,6 +249,7 @@
 		E11564C663A832D24FFDC972 /* C2SetupPromptUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 170055003D9EF98D50EDBA27 /* C2SetupPromptUITests.swift */; };
 		E240413C0BAEE6F045C82516 /* FOS8AccessibilityUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F494D99AE21673F68B1CAF3C /* FOS8AccessibilityUITests.swift */; };
 		E29151249F23732E5B908F41 /* AssistantRichTextTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EAE2F40450E24D88B169D4C /* AssistantRichTextTests.swift */; };
+		E31E4AD73FB88FB76ED5B11A /* FleetCore in Frameworks */ = {isa = PBXBuildFile; productRef = 321C71EE0A78FF897B5E8692 /* FleetCore */; };
 		E5341FD5F04C30FCE2964656 /* FleetSimulator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2380AC190371692E170A3C23 /* FleetSimulator.swift */; };
 		E537659A03CE14BB0C45F53C /* DEV19ScreenshotTourUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8702FF6B0C43E417FC3A76BA /* DEV19ScreenshotTourUITests.swift */; };
 		E966FB2E068DD8CF603A349B /* L1LiveGatewayUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D4F9B97BE138E2E91D5F991 /* L1LiveGatewayUITests.swift */; };
@@ -305,6 +310,13 @@
 			remoteGlobalIDString = 9A6AD1F4D6B0B207E73A83F6;
 			remoteInfo = HermesFleetApp;
 		};
+		DB6C749DA5EF65C869AD5D47 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 82F931C576494708208BD587 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 8AD13B8144291771328F03AC;
+			remoteInfo = HermesFleetNotificationService;
+		};
 		F73755BC31B65EF5B6D84AC4 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 82F931C576494708208BD587 /* Project object */;
@@ -322,6 +334,17 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
+		D2551D831F553B3C65BEFC55 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A0ECF707105E13EF907D5D68 /* HermesFleetNotificationService.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		DCCD7A149A1B5927F5BB65C3 /* Embed Watch Content */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -340,6 +363,7 @@
 		02051CCBDDB3B2B3EB475B61 /* BotsPresenceSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BotsPresenceSyncTests.swift; sourceTree = "<group>"; };
 		023100E301731FB65176A167 /* B1LiveBoardPickerUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = B1LiveBoardPickerUITests.swift; sourceTree = "<group>"; };
 		0278EC26F85333380D210088 /* HermesFleetDevWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HermesFleetDevWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		04263D7076FC902C019658E0 /* HermesFleetNotificationService.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = HermesFleetNotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		0507B28E7DB64CC4AC0DDDF4 /* BotAvatarSourcesUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BotAvatarSourcesUITests.swift; sourceTree = "<group>"; };
 		068164FABF60AF462ACB6CA2 /* OnboardingPromptTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingPromptTests.swift; sourceTree = "<group>"; };
 		06C13D7ACD7907924B2DAD22 /* ConversationFindPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationFindPolicyTests.swift; sourceTree = "<group>"; };
@@ -355,6 +379,7 @@
 		0F159D620CB990B860C5D6F6 /* LocalCacheRecoveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalCacheRecoveryTests.swift; sourceTree = "<group>"; };
 		0F3B4DCFA36A97723EE623AB /* FleetCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = FleetCore; path = Packages/FleetCore; sourceTree = SOURCE_ROOT; };
 		10E6E3D880ED0ED902488681 /* U5BotDetailUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = U5BotDetailUITests.swift; sourceTree = "<group>"; };
+		10FA7E7C6536CD29246D4663 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		1300690CB61519FB78BBE445 /* R10MemoryGraphEditUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = R10MemoryGraphEditUITests.swift; sourceTree = "<group>"; };
 		13C522A7B90DB079AF3BA95C /* FleetInboxUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetInboxUITests.swift; sourceTree = "<group>"; };
 		13F8429CA0C859E3E79DDEEA /* KanbanBoardViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KanbanBoardViewModelTests.swift; sourceTree = "<group>"; };
@@ -516,6 +541,7 @@
 		BB6E5C03C9C964E31771BA70 /* BotsPresenceSyncUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BotsPresenceSyncUITests.swift; sourceTree = "<group>"; };
 		BC33663815EEBE751B032DA8 /* ServerPromptFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerPromptFlowTests.swift; sourceTree = "<group>"; };
 		BC9677ED749D08C0E0F64121 /* L1FixLiveGatewayUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = L1FixLiveGatewayUITests.swift; sourceTree = "<group>"; };
+		BD5A8737C6A4AFE54CBF2796 /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
 		BD81D83119A185906F3FABB8 /* GatewayPersistenceRelaunchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayPersistenceRelaunchTests.swift; sourceTree = "<group>"; };
 		BE9D6EB7DC0A6113FF880570 /* HermesFleetApp.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = HermesFleetApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		BEEB835A2C8620A0EA580E2B /* ScriptedPresence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptedPresence.swift; sourceTree = "<group>"; };
@@ -594,6 +620,16 @@
 				46C178598807B033656851F4 /* FleetClientKit in Frameworks */,
 				4C763BDF527C3C5EFF584006 /* FleetPersistence in Frameworks */,
 				11D3DFB7DFA6820F7EF5042A /* FleetUI in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6C8D184B3B2914B3FAE8D6D1 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E31E4AD73FB88FB76ED5B11A /* FleetCore in Frameworks */,
+				69486C2B521BB9556D62416C /* FleetSecurity in Frameworks */,
+				B17CC3294E25286399E239C7 /* FleetClientKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -781,9 +817,19 @@
 				B75D9BB6C670AB8E74F82A9B /* HermesFleetDevWatch */,
 				F3756075E4FB6202E3082012 /* HermesFleetDevWatchBridge */,
 				8CA3E83B09C8491962E01828 /* HermesFleetDevWatchTests */,
+				78123BF59028C8BAB09F344C /* HermesFleetNotificationService */,
 				115CCE5DFAE549D2299660EC /* Packages */,
 				878C94A60C376FDE0447D494 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		78123BF59028C8BAB09F344C /* HermesFleetNotificationService */ = {
+			isa = PBXGroup;
+			children = (
+				10FA7E7C6536CD29246D4663 /* Info.plist */,
+				BD5A8737C6A4AFE54CBF2796 /* NotificationService.swift */,
+			);
+			path = HermesFleetNotificationService;
 			sourceTree = "<group>";
 		};
 		878C94A60C376FDE0447D494 /* Products */ = {
@@ -796,6 +842,7 @@
 				ECA12B90385D800B595145E2 /* HermesFleetDevTests.xctest */,
 				0278EC26F85333380D210088 /* HermesFleetDevWatch.app */,
 				C8FFE07C7BFE2FD7F73BFA3C /* HermesFleetDevWatchTests.xctest */,
+				04263D7076FC902C019658E0 /* HermesFleetNotificationService.appex */,
 				B84A83C0CE3D932B92F78AF6 /* HermesFleetReleaseHygieneTests.xctest */,
 			);
 			name = Products;
@@ -1036,6 +1083,27 @@
 			productReference = 0278EC26F85333380D210088 /* HermesFleetDevWatch.app */;
 			productType = "com.apple.product-type.application";
 		};
+		8AD13B8144291771328F03AC /* HermesFleetNotificationService */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C6AC1BAEAB4295B14A3D203B /* Build configuration list for PBXNativeTarget "HermesFleetNotificationService" */;
+			buildPhases = (
+				C7D17D6E2756C622CD8EA825 /* Sources */,
+				6C8D184B3B2914B3FAE8D6D1 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = HermesFleetNotificationService;
+			packageProductDependencies = (
+				321C71EE0A78FF897B5E8692 /* FleetCore */,
+				26EA19B172F2323D8BAC7853 /* FleetSecurity */,
+				F0AC239B679B186758200843 /* FleetClientKit */,
+			);
+			productName = HermesFleetNotificationService;
+			productReference = 04263D7076FC902C019658E0 /* HermesFleetNotificationService.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		9740850ADFCED19DEA53002E /* HermesFleetAppUITests */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = CBF86C25BFF0D18072A24651 /* Build configuration list for PBXNativeTarget "HermesFleetAppUITests" */;
@@ -1061,10 +1129,12 @@
 				1385798051987C9BF21F3ED2 /* Sources */,
 				E80198E917FD7701A273578B /* Resources */,
 				2A4765832A1D161F4E2675D5 /* Frameworks */,
+				D2551D831F553B3C65BEFC55 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				12FC516F37786C6D466A44FE /* PBXTargetDependency */,
 			);
 			name = HermesFleetApp;
 			packageProductDependencies = (
@@ -1164,6 +1234,10 @@
 						DevelopmentTeam = 3JS22HX92T;
 						ProvisioningStyle = Automatic;
 					};
+					8AD13B8144291771328F03AC = {
+						DevelopmentTeam = 3JS22HX92T;
+						ProvisioningStyle = Automatic;
+					};
 					9740850ADFCED19DEA53002E = {
 						DevelopmentTeam = 3JS22HX92T;
 						ProvisioningStyle = Automatic;
@@ -1214,6 +1288,7 @@
 				B3003DEB5DBA7762041D9FA5 /* HermesFleetAppTests */,
 				3B861ABE68B17D169D3BBC2B /* HermesFleetReleaseHygieneTests */,
 				9740850ADFCED19DEA53002E /* HermesFleetAppUITests */,
+				8AD13B8144291771328F03AC /* HermesFleetNotificationService */,
 				F66F244BA2F380FBDDB65A0E /* HermesFleetDev */,
 				69B0D51CFC7F13D4814A438D /* HermesFleetDevTests */,
 				7ECDF7566117ACC13B0E6A12 /* HermesFleetDevWatch */,
@@ -1543,6 +1618,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C7D17D6E2756C622CD8EA825 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2C379DE95984FB983625953F /* NotificationService.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		DC427C8BDB5DEA7A1CB69086 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -1562,6 +1645,11 @@
 			isa = PBXTargetDependency;
 			target = 9A6AD1F4D6B0B207E73A83F6 /* HermesFleetApp */;
 			targetProxy = 9A46EF41D88C0A1CBA99774D /* PBXContainerItemProxy */;
+		};
+		12FC516F37786C6D466A44FE /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 8AD13B8144291771328F03AC /* HermesFleetNotificationService */;
+			targetProxy = DB6C749DA5EF65C869AD5D47 /* PBXContainerItemProxy */;
 		};
 		1E160C40DFD05F74B16780F5 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -1801,6 +1889,33 @@
 			};
 			name = Release;
 		};
+		3FEC6967D348B770E2531EFD /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "$(FLEET_NSE_ENTITLEMENTS_$(FLEET_SHARED_GROUPS))";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 3JS22HX92T;
+				FLEET_APP_GROUP_ID = group.com.aiowa.hermesfleet;
+				FLEET_KEYCHAIN_GROUP = "$(AppIdentifierPrefix)com.aiowa.hermesfleet.shared";
+				FLEET_NSE_ENTITLEMENTS_NO = "";
+				FLEET_NSE_ENTITLEMENTS_YES = Config/NotificationServiceShared.entitlements;
+				FLEET_SHARED_GROUPS = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = HermesFleetNotificationService/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Hermes Fleet Notifications";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.aiowa.hermesfleet.NotificationService;
+				PRODUCT_NAME = HermesFleetNotificationService;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
 		520B8CD80B486F6273D163E6 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -1815,6 +1930,7 @@
 				FLEET_ENTITLEMENTS_NO = Config/HermesFleet.entitlements;
 				FLEET_ENTITLEMENTS_YES = Config/SharedGroups.entitlements;
 				FLEET_KEYCHAIN_GROUP = "$(AppIdentifierPrefix)com.aiowa.hermesfleet.shared";
+				FLEET_PUSH_RELAY_URL = "";
 				FLEET_SHARED_GROUPS = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = HermesFleetApp/Info.plist;
@@ -1880,6 +1996,7 @@
 				FLEET_ENTITLEMENTS_NO = Config/HermesFleet.entitlements;
 				FLEET_ENTITLEMENTS_YES = Config/SharedGroups.entitlements;
 				FLEET_KEYCHAIN_GROUP = "$(AppIdentifierPrefix)com.aiowa.hermesfleet.shared";
+				FLEET_PUSH_RELAY_URL = "";
 				FLEET_SHARED_GROUPS = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = HermesFleetApp/Info.plist;
@@ -1913,6 +2030,33 @@
 				TEST_TARGET_NAME = HermesFleetApp;
 			};
 			name = Debug;
+		};
+		83D23ED7AC6ABFE582687555 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "$(FLEET_NSE_ENTITLEMENTS_$(FLEET_SHARED_GROUPS))";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 3JS22HX92T;
+				FLEET_APP_GROUP_ID = group.com.aiowa.hermesfleet;
+				FLEET_KEYCHAIN_GROUP = "$(AppIdentifierPrefix)com.aiowa.hermesfleet.shared";
+				FLEET_NSE_ENTITLEMENTS_NO = "";
+				FLEET_NSE_ENTITLEMENTS_YES = Config/NotificationServiceShared.entitlements;
+				FLEET_SHARED_GROUPS = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = HermesFleetNotificationService/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Hermes Fleet Notifications";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.aiowa.hermesfleet.NotificationService;
+				PRODUCT_NAME = HermesFleetNotificationService;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
 		};
 		889804E1B7D42A6ED7081E0C /* Release */ = {
 			isa = XCBuildConfiguration;
@@ -2108,6 +2252,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
 		};
+		C6AC1BAEAB4295B14A3D203B /* Build configuration list for PBXNativeTarget "HermesFleetNotificationService" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3FEC6967D348B770E2531EFD /* Debug */,
+				83D23ED7AC6ABFE582687555 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		CBF86C25BFF0D18072A24651 /* Build configuration list for PBXNativeTarget "HermesFleetAppUITests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -2186,6 +2339,14 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = FleetNetworking;
 		};
+		26EA19B172F2323D8BAC7853 /* FleetSecurity */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = FleetSecurity;
+		};
+		321C71EE0A78FF897B5E8692 /* FleetCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = FleetCore;
+		};
 		377914622ADB44444547314C /* FleetPersistence */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = FleetPersistence;
@@ -2233,6 +2394,10 @@
 		EBC9673ADC40D4826E069D21 /* FleetWatchKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = FleetWatchKit;
+		};
+		F0AC239B679B186758200843 /* FleetClientKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = FleetClientKit;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
