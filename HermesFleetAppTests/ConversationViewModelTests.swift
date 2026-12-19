@@ -1178,11 +1178,16 @@ final class ConversationViewModelTests: XCTestCase {
         scripted.push(.messageStart(sessionID: "s-1"))
         scripted.push(.messageDelta(sessionID: "s-1", text: "one", rendered: nil))
         scripted.push(.messageComplete(sessionID: "s-1", text: "one", status: nil, error: nil))
-        // The delta can render "one" before message.complete is consumed; a
-        // busy runner needs more than one short flush to end the turn, and
-        // send() refuses a second turn while the first still streams.
+        // Wait for turn 1's own assistant row to finish. Right after send()
+        // the view model is not streaming yet (message.start has not been
+        // consumed), and after the delta it streams until message.complete;
+        // send() refuses a second turn while the first still streams. A busy
+        // runner can take longer than one short flush for either.
         let firstTurnEnded = await waitUntil(timeout: .seconds(10)) {
-            !viewModel.isStreaming && viewModel.phase == .ready
+            viewModel.transcript.last?.kind == .assistant
+                && viewModel.transcript.last?.text == "one"
+                && viewModel.transcript.last?.isStreaming == false
+                && !viewModel.isStreaming && viewModel.phase == .ready
         }
         XCTAssertTrue(firstTurnEnded, "turn 1 should finish streaming")
         XCTAssertEqual(viewModel.transcript.last?.kind, .assistant)
@@ -1204,7 +1209,10 @@ final class ConversationViewModelTests: XCTestCase {
         scripted.push(.messageDelta(sessionID: "s-1", text: "two", rendered: nil))
         scripted.push(.messageComplete(sessionID: "s-1", text: "two", status: nil, error: nil))
         let secondTurnEnded = await waitUntil(timeout: .seconds(10)) {
-            !viewModel.isStreaming && viewModel.phase == .ready
+            viewModel.transcript.last?.kind == .assistant
+                && viewModel.transcript.last?.text == "two"
+                && viewModel.transcript.last?.isStreaming == false
+                && !viewModel.isStreaming && viewModel.phase == .ready
         }
         XCTAssertTrue(secondTurnEnded, "turn 2 should finish streaming")
 
