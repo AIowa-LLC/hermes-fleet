@@ -103,20 +103,38 @@ struct SplashOverlayView: View {
         return settled ? SplashConfiguration.settleScale : 1
     }
 
-    /// Whether the in-app splash should be presented in this run.
+    /// Whether the in-app splash should be presented in this run. Computed
+    /// once per process: the app body reads it on every pass.
     ///
-    /// Production builds always present it. DEBUG builds present it normally
-    /// but skip it under XCUITest unless the test opts in with
-    /// `HERMES_FLEET_SPLASH=on`.
-    static var isEnabled: Bool {
+    /// Speed batch: production builds present the branded moment once per
+    /// installed build (first launch after an install or update) and go
+    /// straight to the app on every later cold launch, so the 0.75 s hold no
+    /// longer blocks taps each time Fleet opens. DEBUG builds follow the same
+    /// policy, skip it under XCUITest, and `HERMES_FLEET_SPLASH=on|off`
+    /// forces it either way.
+    static let isEnabled: Bool = {
         #if DEBUG
         let env = ProcessInfo.processInfo.environment
         if let forced = env["HERMES_FLEET_SPLASH"] {
             return forced == "on" || forced == "1"
         }
-        return env["XCTestConfigurationFilePath"] == nil
-        #else
-        return true
+        if env["XCTestConfigurationFilePath"] != nil { return false }
         #endif
+        return SplashPresentationPolicy.shouldPresent(
+            currentBuild: Bundle.main.infoDictionary?["CFBundleVersion"] as? String,
+            defaults: .standard)
+    }()
+}
+
+/// Speed batch: the splash is a once-per-build moment, not a toll on every
+/// launch. Records the build it was shown for; an unknown build always shows.
+enum SplashPresentationPolicy {
+    static let lastShownBuildKey = "fleet.splash.lastShownBuild"
+
+    static func shouldPresent(currentBuild: String?, defaults: UserDefaults) -> Bool {
+        guard let currentBuild, !currentBuild.isEmpty else { return true }
+        if defaults.string(forKey: lastShownBuildKey) == currentBuild { return false }
+        defaults.set(currentBuild, forKey: lastShownBuildKey)
+        return true
     }
 }

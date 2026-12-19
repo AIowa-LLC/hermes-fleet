@@ -63,6 +63,15 @@ public struct AssistantRichTextView: View {
     /// A row without top-level fences is one prose segment carrying the
     /// original Markdown untouched.
     static func segments(for markdown: String) -> [AssistantMarkdownSegment] {
+        if let cached = AssistantMarkdownSegmentCache.shared.segments(for: markdown) {
+            return cached
+        }
+        let segments = computeSegments(for: markdown)
+        AssistantMarkdownSegmentCache.shared.store(segments, for: markdown)
+        return segments
+    }
+
+    static func computeSegments(for markdown: String) -> [AssistantMarkdownSegment] {
         let split = AssistantMarkdownSegmenter.split(markdown)
         guard split.contains(where: \.isCode) else { return [.prose(markdown)] }
         return split
@@ -79,6 +88,29 @@ private extension AssistantMarkdownSegment {
 /// One prose run handed to the third-party renderer. This is the previous
 /// whole-row body, unchanged, scoped to a run of Markdown without top-level
 /// fences (or the entire row when there are none).
+/// Speed batch: while a reply streams, every visible bubble's body runs once
+/// per frame, and each run used to re-split its whole message into prose and
+/// code. Finished messages never change, so their split is memoized. The
+/// cache is small and main-actor only (view bodies run there); overflow
+/// simply clears it.
+@MainActor
+final class AssistantMarkdownSegmentCache {
+    static let shared = AssistantMarkdownSegmentCache()
+    static let capacity = 64
+    private var entries: [String: [AssistantMarkdownSegment]] = [:]
+
+    func segments(for markdown: String) -> [AssistantMarkdownSegment]? {
+        entries[markdown]
+    }
+
+    func store(_ segments: [AssistantMarkdownSegment], for markdown: String) {
+        if entries.count >= Self.capacity { entries.removeAll(keepingCapacity: true) }
+        entries[markdown] = segments
+    }
+
+    var count: Int { entries.count }
+}
+
 private struct AssistantRichTextProseSegment: View {
     let markdown: String
     let isStreaming: Bool
