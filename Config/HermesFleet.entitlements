@@ -7,8 +7,14 @@
 	default). CarPlay voice-based conversation lets the CarPlay voice screen
 	show on a real car. It needs the matching capability on the App ID and a
 	regenerated provisioning profile. Config/SharedGroups.entitlements carries
-	the same key so switching the shared groups on keeps CarPlay.
+	the same keys so switching the shared groups on keeps CarPlay and push.
+
+	aps-environment lets the app receive push notifications through the push
+	relay. Xcode signs it as production in App Store and TestFlight builds; the
+	App ID needs the Push Notifications capability.
 	-->
+	<key>aps-environment</key>
+	<string>development</string>
 	<key>com.apple.developer.carplay-voice-based-conversation</key>
 	<true/>
 </dict>

@@ -15,9 +15,33 @@ they share with the app.
 | `RelayKeyID` | `Packages/FleetSecurity` | Generator/validator for the per-gateway `relay_key_id` (32 random bytes, base64url) |
 | `FleetSharedServices` | `HermesFleetApp` | Composition helper the app uses as the snapshot writer |
 | `Config/SharedGroups.entitlements` | repository | App Group and keychain-access-group entitlements, applied only when the switch is on |
+| `HermesFleetNotificationService` | repository | Notification Service Extension for relay pushes; links FleetCore, FleetSecurity and FleetClientKit only |
+| `Config/NotificationServiceShared.entitlements` | repository | The extension's App Group and keychain-group entitlements, applied only when its own switch is on |
+| `PushDetailsMarker` | `Packages/FleetClientKit` | Empty marker file in the shared container: present only while the user allows request details and App Lock is off |
 
-No extension targets are added by this work. They arrive with the push, Live
-Activity, and widget lanes.
+The Notification Service Extension is the first extension target. Live Activity
+and widget targets arrive with their own lanes.
+
+### Notification Service Extension
+
+Relay pushes arrive with a fixed, generic alert ("Approval needed" and the
+like) and an end-to-end sealed payload (`hf.ct`). The extension replaces the
+generic text with the agent's name and request only when all of these hold:
+
+- the extension's `FLEET_SHARED_GROUPS` is `YES` and the OS granted the App
+  Group, so it can read the push key from the shared keychain group;
+- `PushDetailsMarker` is present, which the app writes only while request
+  details are allowed and App Lock is off (re-published on every foreground
+  and background transition);
+- the payload opens with the push key, is version 1 and has not expired.
+
+Otherwise it leaves the generic alert as delivered. It never makes network
+calls. A withdrawal arrives as a background push that the app handles by
+removing the delivered notification with that collapse id.
+
+The extension has its own `FLEET_SHARED_GROUPS` setting, also default `NO`, so
+its entitlements apply only after its App ID has the group capabilities. With
+either switch off, push still works with the generic text.
 
 ## Dependency rule
 
@@ -61,14 +85,16 @@ stored in source. An unresolved prefix never produces a keychain group.
 1. On the Apple Developer portal, register the App Group `group.com.aiowa.hermesfleet`.
 2. On the app's App ID, enable App Groups (assign that group) and Keychain Sharing
    (group `com.aiowa.hermesfleet.shared`, which Xcode prefixes with the team).
-   Repeat for each extension App ID when extension targets are added.
+   Repeat for the extension App ID `com.aiowa.hermesfleet.NotificationService`.
 3. Regenerate the provisioning profile(s) for the affected App IDs.
-4. Set `FLEET_SHARED_GROUPS: "YES"` in `project.yml` (or pass
+4. Set `FLEET_SHARED_GROUPS: "YES"` in `project.yml` for the app and for
+   `HermesFleetNotificationService` (or pass
    `FLEET_SHARED_GROUPS=YES` to `xcodebuild`), run `xcodegen generate`, and verify
    with `make release-preflight`.
-5. A push key created under the fallback lives in the app-private group; after
-   the switch flips, re-create it and re-register (the registration flow already
-   supports rotation).
+5. A push key created under the fallback lives in the app-private group. After
+   the switch flips the app creates a new key in the shared group, notices the
+   public key changed, removes every old registration and registers again on
+   the next foreground.
 
 Do not commit provisioning profiles, signing identities, or team identifiers.
 

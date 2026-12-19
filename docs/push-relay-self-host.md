@@ -65,11 +65,15 @@ ID, your worker hostname, or any secret to a public fork.
 
 The relay URL is a **per-registration** value, not a plugin-wide setting:
 
-- **App.** The app chooses the relay (its default, or a custom URL you set in
-  the app's notification settings, defined with the device-registration work).
-  For each gateway it generates a fresh random `relay_key_id`, registers the
-  device token with that relay (`POST /v1/register`), and receives a
-  `relay_device_id` and a send capability.
+- **App.** The app uses the relay URL built into it (the `FLEET_PUSH_RELAY_URL`
+  build setting, empty in the public repository) unless you enter your own in
+  **Settings > Push > Relay URL** (HTTPS only). With neither set, Settings says
+  a relay is needed and nothing registers. For each gateway the app generates a
+  fresh random `relay_key_id`, registers the device token with that relay
+  (`POST /v1/register`), receives a `relay_device_id` and a send capability,
+  and refreshes the registration once half its lifetime has passed. Settings
+  shows each gateway's push state (registered, plugin missing, push off on that
+  computer, and so on).
 - **Gateway sender plugin.** The app hands the plugin, at registration, the
   relay base URL (HTTPS only), `relay_device_id`, and capability together with
   the device's public key. The plugin stores them per registration and sends
@@ -78,8 +82,8 @@ The relay URL is a **per-registration** value, not a plugin-wide setting:
 - **De-registration.** When a gateway is removed or the plugin de-registers a
   device, the plugin should call `DELETE /v1/register/{relay_device_id}` on
   that registration's relay with its capability. The call is idempotent. The
-  app can also issue it, for example when the user removes a gateway or uses a
-  panic switch.
+  app issues it too when you remove a gateway, turn push off, change the relay
+  URL, or the device token changes.
 
 Never paste your relay URL together with a capability into a public issue.
 

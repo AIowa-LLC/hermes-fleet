@@ -285,6 +285,7 @@ final class KeychainInstallHygieneTests: XCTestCase {
                 "com.aiowa.hermesfleet.tokens",
                 "com.aiowa.hermesfleet.tlspins",
                 "com.aiowa.hermesfleet.owner-enrollment-pending",
+                "com.aiowa.hermesfleet.push-registrations",
             ])
     }
 }

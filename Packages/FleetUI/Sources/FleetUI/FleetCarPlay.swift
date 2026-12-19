@@ -79,6 +79,29 @@ public final class FleetAppDelegate: NSObject, UIApplicationDelegate {
         return FleetCarPlaySceneDelegate.sceneConfiguration(for: role)
             ?? UISceneConfiguration(name: "Default Configuration", sessionRole: role)
     }
+
+    // MARK: Push notifications (forwarded to `PushNotificationsController`)
+
+    public func application(
+        _ application: UIApplication,
+        didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+    ) {
+        PushNotificationsController.didRegister(deviceToken: deviceToken)
+    }
+
+    public func application(
+        _ application: UIApplication,
+        didFailToRegisterForRemoteNotificationsWithError error: any Error
+    ) {
+        PushNotificationsController.didFailToRegister()
+    }
+
+    public func application(
+        _ application: UIApplication,
+        didReceiveRemoteNotification userInfo: [AnyHashable: Any]
+    ) async -> UIBackgroundFetchResult {
+        await PushNotificationsController.handleBackgroundPush(userInfo) ? .newData : .noData
+    }
 }
 
 /// Owns the CarPlay voice screen: the template, the agent it talks to, and

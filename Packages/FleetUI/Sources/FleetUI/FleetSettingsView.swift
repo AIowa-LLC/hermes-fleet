@@ -1,4 +1,5 @@
 import Foundation
+import FleetCore
 import SwiftUI
 
 /// ADR-0011 — Settings is a first-class tab (Build 43) restructured into the
@@ -45,6 +46,12 @@ public struct FleetSettingsView: View {
         self.onSelectAbout = onSelectAbout
         self.onOpenGateways = onOpenGateways
         self.environment = environment
+    }
+
+    /// Gateway names for the push status rows, by id.
+    private var gatewayNames: [GatewayID: String] {
+        Dictionary((environment?.gateways ?? []).map { ($0.id, $0.displayName) },
+                   uniquingKeysWith: { first, _ in first })
     }
 
     public var body: some View {
@@ -151,6 +158,10 @@ public struct FleetSettingsView: View {
             // B3: approval notifications (opt-in). Only with a runtime.
             if let environment {
                 InboxNotificationsSettingsSection(coordinator: environment.inboxNotifications)
+            }
+
+            if let push = environment?.pushNotifications {
+                PushNotificationsSettingsSection(controller: push, gatewayNames: gatewayNames)
             }
 
             if let environment {

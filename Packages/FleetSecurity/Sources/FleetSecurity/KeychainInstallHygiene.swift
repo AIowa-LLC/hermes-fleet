@@ -52,6 +52,7 @@ public struct KeychainInstallHygiene {
         KeychainTokenStore.serviceName,
         KeychainPinStore.serviceName,
         KeychainOwnerEnrollmentIdentityStore.serviceName,
+        KeychainPushRegistrationStore.serviceName,
     ]
 
     /// `UserDefaults` key recording that this install has been reconciled with

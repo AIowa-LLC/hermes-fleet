@@ -98,6 +98,9 @@ struct HermesFleetApp: App {
                 FleetNotificationRouter.shared.attach(environment.inboxNotifications) { itemID in
                     environment.openInbox(focus: itemID)
                 }
+                // Push: off until turned on in Settings; when on, it registers
+                // every gateway with the relay.
+                runtime.pushNotifications?.start(gateways: { runtime.gateways })
             }
             // FOS-3: apply the persisted appearance override app-wide.
             .preferredColorScheme(appearanceController.selection.colorScheme)
@@ -123,6 +126,11 @@ struct HermesFleetApp: App {
             lockController.handleScenePhase(phase)
             FleetCarPlayController.shared.phoneScenePhaseChanged(phase)
             environment.inboxNotifications.setAppActive(phase == .active)
+            if phase == .active {
+                environment.pushNotifications?.refresh()
+            } else {
+                environment.pushNotifications?.publishDetailsFlag()
+            }
             #if FLEET_DEV
             watchLink.scenePhaseChanged(phase, environment: environment, lock: lockController)
             #endif

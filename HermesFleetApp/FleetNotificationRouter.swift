@@ -14,6 +14,8 @@ final class FleetNotificationRouter: NSObject, UNUserNotificationCenterDelegate 
 
     private weak var coordinator: InboxNotificationCoordinator?
     private var buffered: [(action: String, itemID: String)] = []
+    private var openInbox: (@MainActor (InboxItemID?) -> Void)?
+    private var bufferedPushTap = false
 
     /// Install as the delegate. Does not request permission.
     func install() {
@@ -33,11 +35,29 @@ final class FleetNotificationRouter: NSObject, UNUserNotificationCenterDelegate 
             openInbox(target.itemID)
         }
         self.coordinator = coordinator
+        self.openInbox = openInbox
+        if bufferedPushTap {
+            bufferedPushTap = false
+            openInbox(nil)
+        }
         let pending = buffered
         buffered = []
         for response in pending {
             route(action: response.action, itemID: response.itemID)
         }
+    }
+
+    private func openInboxForPush() {
+        guard let openInbox else {
+            bufferedPushTap = true
+            return
+        }
+        openInbox(nil)
+    }
+
+    /// True for a notification the push relay delivered (it carries `hf`).
+    nonisolated static func isRelayPush(_ userInfo: [AnyHashable: Any]) -> Bool {
+        userInfo["hf"] is [String: Any]
     }
 
     private func route(action: String, itemID: String) {
@@ -55,6 +75,12 @@ final class FleetNotificationRouter: NSObject, UNUserNotificationCenterDelegate 
         didReceive response: UNNotificationResponse
     ) async {
         let info = response.notification.request.content.userInfo
+        if Self.isRelayPush(info) {
+            // A push from a gateway: its request is in the inbox once the app
+            // reconnects, so a tap opens the inbox.
+            await MainActor.run { openInboxForPush() }
+            return
+        }
         guard let itemID = info[InboxNotificationCatalog.itemIDKey] as? String else { return }
         // A tap on the notification body is the Review action.
         let action = response.actionIdentifier == UNNotificationDefaultActionIdentifier
@@ -68,6 +94,10 @@ final class FleetNotificationRouter: NSObject, UNUserNotificationCenterDelegate 
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
         let info = notification.request.content.userInfo
+        if Self.isRelayPush(info) {
+            // In the foreground the app already shows the request live.
+            return []
+        }
         guard let itemID = info[InboxNotificationCatalog.itemIDKey] as? String else {
             return [.banner, .list, .sound]
         }
