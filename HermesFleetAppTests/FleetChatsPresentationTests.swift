@@ -331,4 +331,93 @@ final class FleetChatsPresentationTests: XCTestCase {
         XCTAssertNotEqual(state.title, "Your next idea starts here",
                           "usable (if unrendered) conversations must not be denied")
     }
+
+    // MARK: - Search on the gateways
+
+    private func hit(_ gateway: GatewayID, _ id: String, lastActive: Double) -> SessionSearchHit {
+        SessionSearchHit(gatewayID: gateway, sessionID: id, profile: "default", title: id,
+                         snippet: "match", lastActive: lastActive, source: "desktop")
+    }
+
+    @MainActor
+    private func waitUntilDone(_ model: FleetSessionSearchModel) async {
+        for _ in 0..<200 where model.phase != .done {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    @MainActor
+    func testGatewaySearchMergesAnswersAndSaysWhichGatewaysWereSearched() async {
+        let model = FleetSessionSearchModel(debounce: .zero)
+        let answering = ScriptedSessionSearch(result: .success([
+            hit(workstation, "old", lastActive: 10), hit(workstation, "new", lastActive: 30)]))
+        let older = ScriptedSessionSearch(result: .failure(SessionSearchError.unsupported))
+        model.update(query: "  deploy   plan ", targets: [(workstation, answering), (arch, older)], total: 3)
+        XCTAssertEqual(model.phase, .searching)
+        await waitUntilDone(model)
+
+        XCTAssertEqual(model.phase, .done)
+        XCTAssertEqual(model.query, "deploy plan")
+        XCTAssertEqual(model.hits.map(\.sessionID), ["new", "old"])
+        XCTAssertEqual(model.coverage, "Searched 1 of 3 gateways")
+        XCTAssertEqual(answering.queries, ["deploy plan"])
+    }
+
+    @MainActor
+    func testShortQueryNeverReachesAGateway() async {
+        let model = FleetSessionSearchModel(debounce: .zero)
+        let search = ScriptedSessionSearch(result: .success([]))
+        model.update(query: "d", targets: [(workstation, search)], total: 1)
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(model.phase, .idle)
+        XCTAssertTrue(search.queries.isEmpty)
+    }
+
+    @MainActor
+    func testNewerQueryReplacesTheOlderSearch() async {
+        let model = FleetSessionSearchModel(debounce: .milliseconds(30))
+        let search = ScriptedSessionSearch(result: .success([hit(workstation, "a", lastActive: 1)]))
+        model.update(query: "first", targets: [(workstation, search)], total: 1)
+        model.update(query: "second", targets: [(workstation, search)], total: 1)
+        await waitUntilDone(model)
+
+        XCTAssertEqual(model.query, "second")
+        XCTAssertEqual(search.queries, ["second"], "the first query was cancelled before it was sent")
+        XCTAssertNil(model.coverage, "every gateway answered")
+    }
+
+    @MainActor
+    func testClearingTheQueryClearsGatewayResults() async {
+        let model = FleetSessionSearchModel(debounce: .zero)
+        let search = ScriptedSessionSearch(result: .success([hit(workstation, "a", lastActive: 1)]))
+        model.update(query: "deploy", targets: [(workstation, search)], total: 1)
+        await waitUntilDone(model)
+        model.update(query: "", targets: [(workstation, search)], total: 1)
+        XCTAssertEqual(model.phase, .idle)
+        XCTAssertTrue(model.hits.isEmpty)
+    }
+
+    func testGatewayResultsSkipConversationsAlreadyListed() {
+        let hits = [hit(workstation, "listed", lastActive: 2), hit(arch, "listed", lastActive: 1)]
+        let shown: Set<String> = [FleetSessionSearchModel.key(gatewayID: workstation, sessionID: "listed")]
+        XCTAssertEqual(
+            FleetSessionSearchModel.unseen(hits, shownKeys: shown).map(\.gatewayID),
+            [arch], "the same session id on another gateway is a different conversation")
+    }
+}
+
+/// A gateway search that records each query and returns a fixed answer.
+private final class ScriptedSessionSearch: SessionSearching, @unchecked Sendable {
+    private let lock = NSLock()
+    private let result: Result<[SessionSearchHit], Error>
+    private var recorded: [String] = []
+
+    init(result: Result<[SessionSearchHit], Error>) { self.result = result }
+
+    var queries: [String] { lock.withLock { recorded } }
+
+    func search(query: String, limit: Int) async throws -> [SessionSearchHit] {
+        lock.withLock { recorded.append(query) }
+        return try result.get()
+    }
 }

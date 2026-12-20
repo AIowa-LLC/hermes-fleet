@@ -270,6 +270,7 @@ enum FleetServiceGraph {
             kanbanWatcherFactory: makeKanbanWatcherFactory(credentialStore: credentialStore, pinStore: pinStore),
             managementSeamFactory: makeManagementSeamFactory(credentialStore: credentialStore, pinStore: pinStore),
             cronDashboardFactory: makeCronDashboardFactory(credentialStore: credentialStore, pinStore: pinStore),
+            sessionSearchFactory: makeSessionSearchFactory(credentialStore: credentialStore, pinStore: pinStore),
             artifactRetrievalFactory: makeArtifactRetrievalFactory(credentialStore: credentialStore, pinStore: pinStore),
             learningSeamFactory: makeLearningSeamFactory(credentialStore: credentialStore, pinStore: pinStore),
             learningSnapshotStore: persistentCache,
@@ -569,6 +570,26 @@ enum FleetServiceGraph {
             }
             let urlSession = makeGatewayHTTPSession(gateway: gateway, pinStore: pinStore)
             return DashboardCronClient(
+                gatewayID: gateway.id,
+                baseURL: base,
+                httpCredential: makeDashboardHTTPCredential(
+                    gateway: gateway, credentialStore: credentialStore, pinStore: pinStore, urlSession: urlSession),
+                urlSession: urlSession
+            )
+        }
+    }
+
+    /// Conversation search on each gateway (`GET /api/sessions/search`), with
+    /// the same pinned session and credential resolution as the cron
+    /// client. A gateway with no REST endpoint can't be searched.
+    nonisolated private static func makeSessionSearchFactory(
+        credentialStore: any CredentialStoring,
+        pinStore: any SynchronousPinStoring
+    ) -> FleetSessionSearchFactory {
+        { gateway in
+            guard let base = gateway.endpoint else { return nil }
+            let urlSession = makeGatewayHTTPSession(gateway: gateway, pinStore: pinStore)
+            return DashboardSessionSearchClient(
                 gatewayID: gateway.id,
                 baseURL: base,
                 httpCredential: makeDashboardHTTPCredential(

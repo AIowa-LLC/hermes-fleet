@@ -119,6 +119,8 @@ struct FleetChatsView: View {
     @State private var pendingDeleteEntry: FleetChatEntry?
     @State private var archivedNotice: String?
     @State private var refreshOutcome = FleetRefreshOutcome()
+    /// Searches every conversation on the gateways, not only loaded ones.
+    @State private var gatewaySearch = FleetSessionSearchModel()
 
     /// Codex-style cleanup: locally hidden conversations (archive). The
     /// gateway has no archive RPC on this client's seam yet — archive is an
@@ -403,9 +405,13 @@ struct FleetChatsView: View {
                 }
             }
             if !query.isEmpty {
-                Section {
-                    Text("Search loaded conversations")
-                        .font(.caption).foregroundStyle(theme.textSecondary)
+                if environment.canSearchGateways {
+                    gatewaySearchSection
+                } else {
+                    Section {
+                        Text("Search loaded conversations")
+                            .font(.caption).foregroundStyle(theme.textSecondary)
+                    }
                 }
             }
         }
@@ -481,6 +487,112 @@ struct FleetChatsView: View {
         }
         .fleetRefreshHaptics(refreshOutcome)
         .task { await refresh() }
+        .onChange(of: query) { _, _ in startGatewaySearch() }
+        .onChange(of: gatewayID) { _, _ in startGatewaySearch() }
+    }
+
+    // MARK: Search on the gateways
+
+    /// Ask each gateway in scope (all, or the picked one) to search its
+    /// whole conversation store.
+    private func startGatewaySearch() {
+        guard environment.canSearchGateways else { return }
+        let all = environment.sessionSearchTargets()
+        if let gatewayID {
+            gatewaySearch.update(
+                query: query,
+                targets: all.targets.filter { $0.0 == gatewayID },
+                total: environment.gateway(for: gatewayID) == nil ? 0 : 1)
+        } else {
+            gatewaySearch.update(query: query, targets: all.targets, total: all.total)
+        }
+    }
+
+    /// Gateway matches not already listed under Recent conversations.
+    private var gatewaySearchHits: [SessionSearchHit] {
+        let shown = Set(visibleEntries.map {
+            FleetSessionSearchModel.key(gatewayID: $0.route.gatewayID, sessionID: $0.session.id)
+        })
+        return FleetSessionSearchModel.unseen(gatewaySearch.hits, shownKeys: shown)
+    }
+
+    @ViewBuilder
+    private var gatewaySearchSection: some View {
+        Section {
+            switch gatewaySearch.phase {
+            case .idle:
+                Text("Type at least \(SessionSearchRules.minimumQueryLength) letters to search every conversation")
+                    .font(.caption)
+                    .foregroundStyle(theme.textSecondary)
+                    .accessibilityIdentifier("fleet.chats.gateway-search.hint")
+            case .searching:
+                HStack(spacing: FleetTheme.spacingSm) {
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityHidden(true)
+                    Text("Searching your gateways…")
+                        .font(.footnote)
+                        .foregroundStyle(theme.textSecondary)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("fleet.chats.gateway-search.searching")
+            case .done:
+                if gatewaySearchHits.isEmpty {
+                    Text("No other conversations match")
+                        .font(.footnote)
+                        .foregroundStyle(theme.textSecondary)
+                        .accessibilityIdentifier("fleet.chats.gateway-search.empty")
+                }
+            }
+            ForEach(gatewaySearchHits) { hit in
+                gatewaySearchRow(hit)
+            }
+            if let coverage = gatewaySearch.coverage {
+                Text(coverage)
+                    .font(.caption)
+                    .foregroundStyle(theme.textSecondary)
+                    .accessibilityIdentifier("fleet.chats.gateway-search.coverage")
+            }
+        } header: {
+            Text("On your gateways")
+        }
+    }
+
+    @ViewBuilder
+    private func gatewaySearchRow(_ hit: SessionSearchHit) -> some View {
+        let label = VStack(alignment: .leading, spacing: 2) {
+            Text(hit.title ?? "Untitled conversation")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(theme.textPrimary)
+                .lineLimit(1)
+            if !hit.snippet.isEmpty {
+                Text(hit.snippet)
+                    .font(.subheadline)
+                    .foregroundStyle(theme.textSecondary)
+                    .lineLimit(2)
+            }
+            Text(gatewaySearchSubtitle(hit))
+                .font(.caption)
+                .foregroundStyle(theme.textSecondary)
+                .lineLimit(1)
+        }
+        .padding(.vertical, 2)
+        if let route = hit.route {
+            NavigationLink(value: FleetScreen.conversation(route, sessionID: hit.sessionID)) {
+                label
+            }
+            .accessibilityIdentifier("fleet.chats.gateway-search.hit.\(hit.id)")
+        } else {
+            label
+                .accessibilityHint("This conversation's bot can't be opened from Fleet")
+                .accessibilityIdentifier("fleet.chats.gateway-search.hit.\(hit.id)")
+        }
+    }
+
+    private func gatewaySearchSubtitle(_ hit: SessionSearchHit) -> String {
+        let gatewayName = environment.gateway(for: hit.gatewayID)?.displayName ?? hit.gatewayID.rawValue
+        guard let route = hit.route else { return gatewayName }
+        return "\(botDisplayName(route)) · \(gatewayName)"
     }
 
     /// A single, labeled Chat button with a larger target. Its chrome is the

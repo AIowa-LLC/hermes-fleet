@@ -270,9 +270,15 @@ final class PairingApprovalFlowTests: XCTestCase {
         XCTAssertEqual(coordinator.phase, .idle)
         XCTAssertFalse(coordinator.isPolling)
         XCTAssertNil(coordinator.pendingRequest)
+        // A poll already handed to the service before cancel() can still be
+        // recorded after it: the service runs off the main actor, so the loop
+        // can pass its last check and suspend into the call just before the
+        // test cancels. At most that one may land; the loop polls every 3 ms
+        // here, so a loop that kept going would add many more.
         let polls = service.snapshot.pollSecrets.count
         try? await Task.sleep(for: .milliseconds(80))
-        XCTAssertEqual(service.snapshot.pollSecrets.count, polls)
+        XCTAssertLessThanOrEqual(service.snapshot.pollSecrets.count, polls + 1,
+                                 "no poll starts after cancel")
     }
 
     // MARK: Errors
