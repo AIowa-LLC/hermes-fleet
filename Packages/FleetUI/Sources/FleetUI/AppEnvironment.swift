@@ -123,6 +123,13 @@ public typealias FleetRoomSourceFactory = @Sendable (
 /// AVFoundation/Speech directly.
 public typealias FleetVoiceEngineFactory = @Sendable () -> (any VoiceTranscribing)?
 
+/// Builds the voice-note recorder for one conversation (microphone capture
+/// plus on-device transcription). nil means the fail-closed
+/// `UnsupportedVoiceNoteRecorder`, and Voice Note stays out of the Add menu.
+/// Same M0-guard reason as the voice engine: FleetUI depends only on the
+/// FleetCore `VoiceNoteRecording` seam.
+public typealias FleetVoiceNoteRecorderFactory = @Sendable () -> (any VoiceNoteRecording)?
+
 // MARK: - Live Ops v1 (fleet-wide session/subagent observation)
 //
 // `FleetLiveOpsFactory` itself is declared in LiveOpsStore.swift (next to
@@ -601,6 +608,8 @@ public final class AppEnvironment {
     /// R10-T4 — builds the shared on-device voice engine (nil ⇒ fail-closed
     /// default; mic affordances hidden).
     private let voiceEngineFactory: FleetVoiceEngineFactory?
+    /// Builds each conversation's voice-note recorder (nil hides Voice Note).
+    private let voiceNoteRecorderFactory: FleetVoiceNoteRecorderFactory?
     /// R10-T3: projects-tree snapshot store (offline browse). Same
     /// construction as the learning snapshot store.
     private let projectsSnapshotStore_: (any ProjectsSnapshotStoring)?
@@ -721,6 +730,7 @@ public final class AppEnvironment {
         seedRegistrations: [GatewayRegistration] = [],
         bridgedStoreURL: URL? = nil,
         voiceEngineFactory: FleetVoiceEngineFactory? = nil,
+        voiceNoteRecorderFactory: FleetVoiceNoteRecorderFactory? = nil,
         connectionIntentDefaults: UserDefaults? = nil,
         gatewaySessionInvalidator: FleetGatewaySessionInvalidator? = nil,
         gatewaySessionInvalidatorAll: FleetGatewaySessionInvalidatorAll? = nil,
@@ -765,6 +775,7 @@ public final class AppEnvironment {
         self.bridgedStore = BridgedRooms.Store(
             url: resolvedBridgedStoreURL, protectionReporter: storageProtectionReporter)
         self.voiceEngineFactory = voiceEngineFactory
+        self.voiceNoteRecorderFactory = voiceNoteRecorderFactory
         self.connectionIntent = ConnectionIntentStore(defaults: connectionIntentDefaults)
         self.gatewaySessionInvalidator = gatewaySessionInvalidator
         self.gatewaySessionInvalidatorAll = gatewaySessionInvalidatorAll
@@ -3590,6 +3601,7 @@ public final class AppEnvironment {
             newChatTitle: newChatTitle,
             biometrics: biometrics,
             voice: voiceEngineFactory?(),
+            voiceNotes: voiceNoteRecorderFactory?(),
             prepareForegroundRecovery: { [weak self] in
                 guard let self,
                       self.foregroundRecoveryAllowed,

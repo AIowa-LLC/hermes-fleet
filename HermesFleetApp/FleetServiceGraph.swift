@@ -300,6 +300,10 @@ enum FleetServiceGraph {
             // on the gateway's own mic), so iOS transcribes locally and
             // submits text. See docs/R10-pocket-parity-ii.md.
             voiceEngineFactory: { SpeechVoiceIO() },
+            // Voice notes: a recording the user chooses to attach, staged
+            // through `file.attach` with an on-device transcript for the
+            // composer. Audio leaves the phone only when they send one.
+            voiceNoteRecorderFactory: { AudioVoiceNoteRecorder() },
             // Connection intent is deliberately non-secret, but must survive
             // process relaunch so lifecycle restoration is real in production.
             connectionIntentDefaults: UserDefaults.standard,
