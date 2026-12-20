@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Same runtime switch as the app (FleetSharedConfiguration). While
+	     FLEET_SHARED_GROUPS is NO the widget can't see the app's snapshot and
+	     asks the user to open Hermes Fleet. -->
+	<key>FleetSharedGroupsEnabled</key>
+	<string>$(FLEET_SHARED_GROUPS)</string>
+	<key>FleetAppGroupIdentifier</key>
+	<string>$(FLEET_APP_GROUP_ID)</string>
+	<key>NSExtension</key>
+	<dict>
+		<key>NSExtensionPointIdentifier</key>
+		<string>com.apple.widgetkit-extension</string>
+	</dict>
+</dict>
+</plist>

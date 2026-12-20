@@ -74,6 +74,12 @@ same palette. The card shows:
   open in their bot. Typing is debounced, a newer query cancels the older one,
   and a gateway that can't search is named in "Searched 2 of 3 gateways"
   rather than treated as having no matches. Queries are never logged.
+- Fleet status widget for the Home Screen (small and medium) and Lock Screen:
+  how many bots need you and how many are working, per gateway on the medium
+  size. It reads the app's redacted snapshot (counts and gateway names, "Gateway
+  N" while App Lock is on), never the network, and opens the approvals inbox
+  when something needs you. It shows live data once the shared App Group is on
+  (`docs/extension-kit.md`); until then it asks you to open the app.
 - create and resume sessions
 - stream assistant output and tool activity
 - reconnect and recover missed events

@@ -19,8 +19,28 @@ they share with the app.
 | `Config/NotificationServiceShared.entitlements` | repository | The extension's App Group and keychain-group entitlements, applied only when its own switch is on |
 | `PushDetailsMarker` | `Packages/FleetClientKit` | Empty marker file in the shared container: present only while the user allows request details and App Lock is off |
 
-The Notification Service Extension is the first extension target. Live Activity
-and widget targets arrive with their own lanes.
+The Notification Service Extension was the first extension target; the widget
+extension is the second. Live Activity arrives with its own lane.
+
+### Widgets
+
+`HermesFleetWidgets` (bundle `com.aiowa.hermesfleet.Widgets`) holds the Fleet
+status widget: Home Screen small and medium, Lock Screen circular, rectangular
+and inline. It links FleetCore, FleetSecurity and FleetClientKit only, reads
+`extension-snapshot.v1.json`, and never makes network calls. What it shows is
+worked out by `FleetWidgetSummary` (FleetClientKit, unit tested).
+
+The app writes the snapshot through `FleetWidgetPublisher` whenever the roster,
+the gateway list or App Lock changes, then asks WidgetKit to reload. It skips
+the write when nothing the widget shows has changed (rewriting at most every
+15 minutes so the widget's "Updated" time stays honest). Gateways get random
+handles from `FleetGatewayHandleRegistry` (app-private defaults); a gateway id
+never reaches the snapshot.
+
+The widget has its own `FLEET_SHARED_GROUPS` switch, default `NO`, gating
+`Config/WidgetsShared.entitlements` (App Group only, no keychain group). With
+the switch off the widget can't see the app's snapshot and asks the user to
+open the app.
 
 ### Notification Service Extension
 
@@ -85,10 +105,14 @@ stored in source. An unresolved prefix never produces a keychain group.
 1. On the Apple Developer portal, register the App Group `group.com.aiowa.hermesfleet`.
 2. On the app's App ID, enable App Groups (assign that group) and Keychain Sharing
    (group `com.aiowa.hermesfleet.shared`, which Xcode prefixes with the team).
-   Repeat for the extension App ID `com.aiowa.hermesfleet.NotificationService`.
+   Repeat for the extension App ID `com.aiowa.hermesfleet.NotificationService`,
+   and enable App Groups (same group) on the widget App ID
+   `com.aiowa.hermesfleet.Widgets`. With automatic signing, an archive run with
+   `-allowProvisioningUpdates` (or Xcode's Signing & Capabilities) can register
+   the new App IDs and capabilities itself; check the portal afterwards.
 3. Regenerate the provisioning profile(s) for the affected App IDs.
-4. Set `FLEET_SHARED_GROUPS: "YES"` in `project.yml` for the app and for
-   `HermesFleetNotificationService` (or pass
+4. Set `FLEET_SHARED_GROUPS: "YES"` in `project.yml` for the app,
+   `HermesFleetNotificationService` and `HermesFleetWidgets` (or pass
    `FLEET_SHARED_GROUPS=YES` to `xcodebuild`), run `xcodegen generate`, and verify
    with `make release-preflight`.
 5. A push key created under the fallback lives in the app-private group. After

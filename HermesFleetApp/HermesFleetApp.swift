@@ -26,6 +26,8 @@ struct HermesFleetApp: App {
     @UIApplicationDelegateAdaptor(FleetAppDelegate.self) private var appDelegate
     @State private var environment = FleetServiceGraph.sharedEnvironment
     @State private var lockController = FleetServiceGraph.sharedLockController
+    /// Feeds the Home Screen widgets a redacted fleet summary.
+    @State private var widgetPublisher = FleetWidgetPublisher(shared: .live())
     // FOS-3 (§12): System/Light/Dark appearance preference applied at the
     // app root (nil = System — defer to the device setting).
     @State private var appearanceController = FleetAppearanceController.shared
@@ -192,7 +194,20 @@ struct HermesFleetApp: App {
             // surfaces. Refresh those labels whenever the privacy setting
             // changes so a previously unlocked name is not left cached.
             HermesFleetShortcuts.updateAppShortcutParameters()
+            // Widgets show "Gateway N" instead of names while App Lock is on.
+            publishWidgets()
         }
+        .onChange(of: environment.rosterSnapshot) { _, _ in publishWidgets() }
+        .onChange(of: environment.gateways) { _, _ in publishWidgets() }
+    }
+
+    /// Hand the widgets the current fleet: per-gateway counts only, with
+    /// names hidden while App Lock is on.
+    private func publishWidgets() {
+        widgetPublisher.publish(
+            gateways: environment.gateways,
+            bots: environment.rosterSnapshot.map { Array($0.roster.allBots) } ?? [],
+            appLockEnabled: lockController.isEnabled)
     }
 
     private func connectScriptedLiveOpsIfNeeded() async {

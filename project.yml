@@ -51,6 +51,8 @@ targets:
       - package: FleetUI
       # Push: rewrites relay notifications with real text when it can.
       - target: HermesFleetNotificationService
+      # Home Screen and Lock Screen widgets (fleet status).
+      - target: HermesFleetWidgets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.aiowa.hermesfleet
@@ -162,6 +164,39 @@ targets:
         FLEET_NSE_ENTITLEMENTS_YES: Config/NotificationServiceShared.entitlements
         FLEET_NSE_ENTITLEMENTS_NO: ""
         CODE_SIGN_ENTITLEMENTS: "$(FLEET_NSE_ENTITLEMENTS_$(FLEET_SHARED_GROUPS))"
+
+  # Home Screen and Lock Screen widgets, embedded in HermesFleetApp. Links
+  # only FleetCore, FleetSecurity and FleetClientKit (extension_boundary_guard.py)
+  # and reads the app's redacted fleet snapshot; no network, no keychain.
+  # Its FLEET_SHARED_GROUPS must match the app's: while NO it carries no
+  # entitlements, can't see the snapshot, and asks the user to open the app
+  # (docs/extension-kit.md).
+  HermesFleetWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - HermesFleetWidgets
+    dependencies:
+      - package: FleetCore
+      - package: FleetSecurity
+      - package: FleetClientKit
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.aiowa.hermesfleet.Widgets
+        PRODUCT_NAME: HermesFleetWidgets
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: HermesFleetWidgets/Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: Hermes Fleet
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: 3JS22HX92T
+        SKIP_INSTALL: YES
+        FLEET_SHARED_GROUPS: "NO"
+        FLEET_APP_GROUP_ID: group.com.aiowa.hermesfleet
+        FLEET_WIDGET_ENTITLEMENTS_YES: Config/WidgetsShared.entitlements
+        FLEET_WIDGET_ENTITLEMENTS_NO: ""
+        CODE_SIGN_ENTITLEMENTS: "$(FLEET_WIDGET_ENTITLEMENTS_$(FLEET_SHARED_GROUPS))"
 
   # Independent internal development app. Production settings remain above.
   HermesFleetDev:
