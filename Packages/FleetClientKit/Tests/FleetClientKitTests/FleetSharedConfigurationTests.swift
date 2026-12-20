@@ -129,7 +129,8 @@ final class FleetSharedConfigurationTests: XCTestCase {
 
     func testTypedLocationsAreFixedFileNames() {
         let container = FleetSharedContainer(backing: .appContainerFallback, directoryURL: tempBase)
-        XCTAssertEqual(FleetSharedContainer.Location.allCases, [.extensionSnapshot])
+        XCTAssertEqual(FleetSharedContainer.Location.allCases, [.extensionSnapshot, .pushDetailsAllowed])
         XCTAssertEqual(container.url(for: .extensionSnapshot).lastPathComponent, "extension-snapshot.v1.json")
+        XCTAssertEqual(container.url(for: .pushDetailsAllowed).lastPathComponent, "push-details-allowed.v1")
     }
 }

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Same runtime switch as the app (FleetSharedConfiguration). While
+	     FLEET_SHARED_GROUPS is NO the extension cannot read the push key and
+	     leaves the relay's generic text in place. -->
+	<key>FleetSharedGroupsEnabled</key>
+	<string>$(FLEET_SHARED_GROUPS)</string>
+	<key>FleetAppGroupIdentifier</key>
+	<string>$(FLEET_APP_GROUP_ID)</string>
+	<key>FleetSharedKeychainAccessGroup</key>
+	<string>$(FLEET_KEYCHAIN_GROUP)</string>
+	<key>NSExtension</key>
+	<dict>
+		<key>NSExtensionPointIdentifier</key>
+		<string>com.apple.usernotifications.service</string>
+		<key>NSExtensionPrincipalClass</key>
+		<string>$(PRODUCT_MODULE_NAME).NotificationService</string>
+	</dict>
+</dict>
+</plist>

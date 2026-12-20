@@ -40,6 +40,10 @@ public struct FleetSharedContainer: Sendable, Equatable {
     /// data-classification decision: only non-sensitive display data.
     public enum Location: String, Sendable, CaseIterable {
         case extensionSnapshot = "extension-snapshot.v1.json"
+        /// Empty marker: present only while the notification service
+        /// extension may show request details (no content, see
+        /// `PushDetailsMarker`).
+        case pushDetailsAllowed = "push-details-allowed.v1"
     }
 
     /// Directory name used under the container root.

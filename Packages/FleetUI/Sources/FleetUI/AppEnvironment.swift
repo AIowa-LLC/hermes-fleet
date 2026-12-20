@@ -298,6 +298,9 @@ public final class AppEnvironment {
     /// B3: local notifications for new inbox items. Off until the user opts in
     /// in Settings; the composition root starts it.
     public let inboxNotifications: InboxNotificationCoordinator
+    /// Push notifications through a relay. Set by the composition root after
+    /// init; nil in previews, tests and the simulator walkthrough.
+    public var pushNotifications: PushNotificationsController?
     /// Synced from `connectionStates` changes; set at the end of init so the
     /// observer cannot run before `inbox` exists.
     @ObservationIgnored private var inboxSync: (@MainActor () -> Void)?

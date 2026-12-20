@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!--
+	Notification service extension, applied only when its FLEET_SHARED_GROUPS
+	is YES (it must match the app's). With the shared groups on, the extension
+	reads the push key from the shared keychain group and the details setting
+	from the App Group, so a notification can say which agent needs what.
+	With them off it carries no entitlements and leaves the relay's generic
+	text in place. Values are build variables; no team identifier is stored.
+	-->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>$(FLEET_APP_GROUP_ID)</string>
+	</array>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(FLEET_KEYCHAIN_GROUP)</string>
+	</array>
+</dict>
+</plist>

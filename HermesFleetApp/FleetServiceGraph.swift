@@ -4,6 +4,7 @@ import FleetNetworking
 import FleetSecurity
 import FleetPersistence
 import FleetUI
+import FleetClientKit
 
 /// Builds the concrete service graph for the app composition root.
 ///
@@ -253,8 +254,9 @@ enum FleetServiceGraph {
         // posture + file protection) with its own row models.
         let launchCache = makeLaunchCache(for: persistentCache)
         let health = GatewayHealthStatsAccumulator(store: cacheStore)
+        let localNotifier = makeLocalNotifier()
 
-        return AppEnvironment(
+        let environment = AppEnvironment(
             registry: registry,
             roster: roster,
             cache: cache,
@@ -289,7 +291,7 @@ enum FleetServiceGraph {
             inboxHistory: FileInboxHistoryStore(),
             // B3: local approval notifications (system in release; scripted
             // in the DEBUG simulator so tests never see a permission prompt).
-            localNotifier: makeLocalNotifier(),
+            localNotifier: localNotifier,
             inboxURLScheme: FleetAppIdentity.current.conversationURLScheme,
             seedRegistrations: [],
             // R10-T4: the REAL on-device voice engine (Speech framework STT +
@@ -326,6 +328,61 @@ enum FleetServiceGraph {
                 try await KeychainOAuthTokenStore().deleteTokenPair(for: gatewayID)
             }
         )
+        environment.pushNotifications = makePushNotifications(
+            credentialStore: credentialStore, pinStore: pinStore, notifier: localNotifier,
+            showsDetails: { [weak environment] in
+                guard let inbox = environment?.inboxNotifications else { return false }
+                return inbox.settings.showsRequestDetails && !inbox.isAppLockEnabled
+            })
+        return environment
+    }
+
+    /// Push notifications through a relay (off until the user turns them on).
+    /// The relay URL comes from the build (`FleetPushRelayURL`, empty by
+    /// default) or from Settings. Gateway registrations use the same
+    /// dashboard credentials and pinned session as Live Ops.
+    static func makePushNotifications(
+        credentialStore: any CredentialStoring,
+        pinStore: any SynchronousPinStoring,
+        notifier: any FleetLocalNotifier,
+        showsDetails: @escaping @MainActor () -> Bool,
+        bundle: Bundle = .main
+    ) -> PushNotificationsController {
+        let shared = FleetSharedServices.live(bundle: bundle)
+        let relayText = (bundle.object(forInfoDictionaryKey: "FleetPushRelayURL") as? String) ?? ""
+        let registrar = PushRegistrar(
+            relay: PushRelayClient(),
+            store: KeychainPushRegistrationStore(),
+            makeKeyID: { RelayKeyID.generate() })
+        return PushNotificationsController(
+            defaultRelayURL: PushRelayURL.parse(relayText),
+            registrar: registrar,
+            pushKey: FleetPushKey(keychain: shared.pushKeychain),
+            gatewayFactory: makePushGatewayFactory(credentialStore: credentialStore, pinStore: pinStore),
+            notifier: notifier,
+            bundleID: bundle.bundleIdentifier ?? "",
+            environment: PushAPNsEnvironment.current(bundle: bundle),
+            deviceLabel: "Hermes Fleet on iPhone",
+            showsDetails: showsDetails,
+            publishDetails: { allowed in
+                try? PushDetailsMarker(container: shared.container).setAllowed(allowed)
+            })
+    }
+
+    nonisolated private static func makePushGatewayFactory(
+        credentialStore: any CredentialStoring,
+        pinStore: any SynchronousPinStoring
+    ) -> FleetPushGatewayFactory {
+        { gateway in
+            guard let base = gateway.endpoint else { return nil }
+            let httpSession = makeGatewayHTTPSession(gateway: gateway, pinStore: pinStore)
+            return DashboardPushRegistrationClient(
+                baseURL: base,
+                httpCredential: makeDashboardHTTPCredential(
+                    gateway: gateway, credentialStore: credentialStore, pinStore: pinStore,
+                    urlSession: httpSession),
+                urlSession: httpSession)
+        }
     }
 
     /// Sandbox location of the file-backed cache. Shared by

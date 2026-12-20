@@ -19,11 +19,11 @@ fi
 
 package=${PWD##*/}
 case "$package" in
-  FleetCore) expected=958 ;;
-  FleetNetworking) expected=808 ;;
+  FleetCore) expected=975 ;;
+  FleetNetworking) expected=818 ;;
   FleetPersistence) expected=74 ;;
-  FleetSecurity) expected=68 ;;
-  FleetClientKit) expected=52 ;;
+  FleetSecurity) expected=77 ;;
+  FleetClientKit) expected=55 ;;
   FleetWatchKit) expected=96 ;;
   *) echo "unexpected package: $package" >&2; exit 65 ;;
 esac

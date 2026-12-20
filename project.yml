@@ -49,6 +49,8 @@ targets:
       - package: FleetClientKit
       - package: FleetPersistence
       - package: FleetUI
+      # Push: rewrites relay notifications with real text when it can.
+      - target: HermesFleetNotificationService
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.aiowa.hermesfleet
@@ -82,6 +84,10 @@ targets:
         FLEET_ENTITLEMENTS_YES: Config/SharedGroups.entitlements
         FLEET_ENTITLEMENTS_NO: Config/HermesFleet.entitlements
         CODE_SIGN_ENTITLEMENTS: "$(FLEET_ENTITLEMENTS_$(FLEET_SHARED_GROUPS))"
+        # Push relay the build points at by default. Empty in the committed
+        # project: no hostname ships here. Users can set their own relay in
+        # Settings, or a build can pass FLEET_PUSH_RELAY_URL.
+        FLEET_PUSH_RELAY_URL: ""
 
   HermesFleetAppTests:
     type: bundle.unit-test
@@ -124,6 +130,38 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.aiowa.HermesFleetAppUITests
         GENERATE_INFOPLIST_FILE: YES
         TEST_TARGET_NAME: HermesFleetApp
+
+  # Notification service extension, embedded in HermesFleetApp. Links only
+  # FleetCore, FleetSecurity and FleetClientKit (extension_boundary_guard.py).
+  # Its FLEET_SHARED_GROUPS must match the app's: flip both together, after the
+  # App Group, keychain group and this extension's App ID are registered
+  # (docs/extension-kit.md). While NO it carries no entitlements and leaves
+  # the relay's generic text in place.
+  HermesFleetNotificationService:
+    type: app-extension
+    platform: iOS
+    sources:
+      - HermesFleetNotificationService
+    dependencies:
+      - package: FleetCore
+      - package: FleetSecurity
+      - package: FleetClientKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.aiowa.hermesfleet.NotificationService
+        PRODUCT_NAME: HermesFleetNotificationService
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: HermesFleetNotificationService/Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: Hermes Fleet Notifications
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: 3JS22HX92T
+        SKIP_INSTALL: YES
+        FLEET_SHARED_GROUPS: "NO"
+        FLEET_APP_GROUP_ID: group.com.aiowa.hermesfleet
+        FLEET_KEYCHAIN_GROUP: "$(AppIdentifierPrefix)com.aiowa.hermesfleet.shared"
+        FLEET_NSE_ENTITLEMENTS_YES: Config/NotificationServiceShared.entitlements
+        FLEET_NSE_ENTITLEMENTS_NO: ""
+        CODE_SIGN_ENTITLEMENTS: "$(FLEET_NSE_ENTITLEMENTS_$(FLEET_SHARED_GROUPS))"
 
   # Independent internal development app. Production settings remain above.
   HermesFleetDev:

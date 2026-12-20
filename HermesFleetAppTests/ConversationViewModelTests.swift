@@ -301,6 +301,24 @@ final class ConversationViewModelTests: XCTestCase {
         return condition()
     }
 
+    /// Wait until the view model has applied every event pushed so far. The
+    /// scripted stream is ordered and drained by the view model's own event
+    /// task, so a fixed `flush()` can return before the last event lands on
+    /// a busy runner. A title marker pushed last is applied only after every
+    /// earlier event; once the header shows it, the earlier ones are in. The
+    /// title never adds a transcript row, so it cannot change what a caller
+    /// asserts about the transcript.
+    private func drainEvents(
+        _ scripted: ScriptedSession,
+        _ viewModel: ConversationViewModel,
+        timeout: Duration = .seconds(5)
+    ) async {
+        let marker = "drain-\(UUID().uuidString)"
+        scripted.push(.sessionTitleUpdate(sessionID: "s-1", title: marker))
+        let drained = await waitUntil(timeout: timeout) { viewModel.sessionTitle == marker }
+        XCTAssertTrue(drained, "the view model must apply every pushed event")
+    }
+
     /// t_e77c614c — one-shot async gate for holding a scripted call in flight.
     final class OneShotGate: @unchecked Sendable {
         private let lock = NSLock()
@@ -1279,7 +1297,7 @@ final class ConversationViewModelTests: XCTestCase {
         scripted.push(.toolStart(sessionID: "s-1", toolID: "t1", name: "web_fetch", context: "https://example.com", argsText: nil))
         scripted.push(.toolComplete(sessionID: "s-1", toolID: "t1", name: "web_fetch", summary: "fetched"))
         scripted.push(.toolOutputRisk(sessionID: "s-1", toolID: "t1", name: "web_fetch", risk: .high, findingCount: 2))
-        await flush()
+        await drainEvents(scripted, viewModel)
 
         let toolRows = viewModel.transcript.filter { $0.kind == .tool && $0.text == "web_fetch" }
         XCTAssertEqual(toolRows.count, 1, "the risk must badge the existing chip, not add one")
@@ -1297,7 +1315,7 @@ final class ConversationViewModelTests: XCTestCase {
         scripted.push(.toolComplete(sessionID: "s-1", toolID: "t1", name: "web_fetch", summary: "fetched"))
         scripted.push(.toolOutputRisk(sessionID: "s-1", toolID: "t1", name: "web_fetch", risk: .high, findingCount: 2))
         scripted.push(.toolOutputRisk(sessionID: "s-1", toolID: "t1", name: "web_fetch", risk: .low, findingCount: 1))
-        await flush()
+        await drainEvents(scripted, viewModel)
 
         let row = viewModel.transcript.first { $0.kind == .tool && $0.text == "web_fetch" }
         XCTAssertEqual(row?.toolRisk, .high, "a later low flag must not lower the level")
@@ -1309,7 +1327,7 @@ final class ConversationViewModelTests: XCTestCase {
         let (scripted, viewModel) = try await makeFixture(sessionID: "s-1")
         await viewModel.start()
         scripted.push(.toolOutputRisk(sessionID: "s-1", toolID: nil, name: "browser_snapshot", risk: .medium, findingCount: 1))
-        await flush()
+        await drainEvents(scripted, viewModel)
 
         let row = viewModel.transcript.first { $0.kind == .tool && $0.text == "browser_snapshot" }
         XCTAssertNotNil(row, "an unmatched risk flag must add its own tool row")
@@ -1323,7 +1341,7 @@ final class ConversationViewModelTests: XCTestCase {
         await viewModel.start()
         let countBefore = viewModel.transcript.count
         scripted.push(.unknown(sessionID: "s-1", rawType: "moa.reference"))
-        await flush()
+        await drainEvents(scripted, viewModel)
 
         XCTAssertEqual(viewModel.transcript.count, countBefore,
                        "an unknown event must not append a transcript row")
@@ -1339,7 +1357,7 @@ final class ConversationViewModelTests: XCTestCase {
         scripted.push(.toolStart(sessionID: "s-1", toolID: "t1", name: "web_fetch", context: "https://example.com", argsText: nil))
         scripted.push(.toolComplete(sessionID: "s-1", toolID: "t1", name: "web_fetch", summary: "fetched"))
         scripted.push(.toolOutputRisk(sessionID: "s-1", toolID: "t1", name: "web_fetch", risk: .high, findingCount: 2))
-        await flush()
+        await drainEvents(scripted, viewModel)
 
         let row = viewModel.transcript.first { $0.kind == .tool && $0.text == "web_fetch" }
         XCTAssertTrue(row?.accessibilityLabel.contains("output flagged as high risk") ?? false,

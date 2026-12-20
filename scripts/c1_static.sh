@@ -27,7 +27,9 @@ note "xcodegen drift gate (project.yml authoritative)"
 if bash scripts/xcodegen_drift_gate.sh >"$STATIC_RESULTS/c1_drift.log" 2>&1; then
   ok "xcodegen drift gate: committed project matches project.yml"
 else
-  bad "xcodegen DRIFT: HermesFleetApp.xcodeproj does not match project.yml"; tail -10 "$STATIC_RESULTS/c1_drift.log"
+  # Print the whole drift (bounded) so a machine without xcodegen can see the
+  # generated change; the last ten lines alone hide which entries moved.
+  bad "xcodegen DRIFT: HermesFleetApp.xcodeproj does not match project.yml"; head -n 1500 "$STATIC_RESULTS/c1_drift.log"
 fi
 
 # --- module-boundary check ----------------------------------------------------

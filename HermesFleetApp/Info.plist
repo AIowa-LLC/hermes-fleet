@@ -45,7 +45,15 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<!-- Push: a background notification from the relay withdraws an
+		     alert once its approval is answered elsewhere. -->
+		<string>remote-notification</string>
 	</array>
+	<!-- Push relay this build points at by default (FLEET_PUSH_RELAY_URL,
+	     empty unless a build sets one; users can set their own in Settings).
+	     Never a personal hostname in the committed default. -->
+	<key>FleetPushRelayURL</key>
+	<string>$(FLEET_PUSH_RELAY_URL)</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

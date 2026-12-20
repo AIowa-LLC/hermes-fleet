@@ -60,7 +60,9 @@ releases do not register with a relay.
 - **What the relay cannot see.** Message or approval content, which gateway a
   notification came from, gateway addresses, or credentials. Details travel only
   inside an end-to-end encrypted payload that your device opens; the visible
-  alert text is a fixed, generic phrase such as "Approval needed".
+  alert text is a fixed, generic phrase such as "Approval needed". If you allow
+  request details and App Lock is off, your device opens the payload itself and
+  shows the agent's name and request in place of that phrase.
 - **What the relay keeps.** Your push token (encrypted at rest, plus a salted
   hash used to avoid duplicate registrations) and a hashed sender secret, each
   with an expiry. No content, no gateway identifiers, and no request logs

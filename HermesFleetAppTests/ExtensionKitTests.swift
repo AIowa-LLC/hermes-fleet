@@ -2,6 +2,7 @@ import XCTest
 import FleetCore
 import FleetSecurity
 import FleetClientKit
+import FleetUI
 @testable import HermesFleetApp
 
 /// F3 extension kit, app side: the shared-group capability is OFF by default so
@@ -34,14 +35,19 @@ final class ExtensionKitTests: XCTestCase {
     }
 
     /// The production app (switch off) carries exactly the CarPlay voice
-    /// conversation entitlement and nothing else.
-    func testProductionEntitlementsHoldOnlyCarPlayVoice() throws {
+    /// conversation and push entitlements and nothing else.
+    func testProductionEntitlementsHoldOnlyCarPlayVoiceAndPush() throws {
         let url = repoRoot.appendingPathComponent("Config/HermesFleet.entitlements")
         let data = try Data(contentsOf: url)
         let plist = try XCTUnwrap(
             PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
-        XCTAssertEqual(Set(plist.keys), ["com.apple.developer.carplay-voice-based-conversation"])
+        XCTAssertEqual(Set(plist.keys), [
+            "aps-environment",
+            "com.apple.developer.carplay-voice-based-conversation",
+        ])
         XCTAssertEqual(plist["com.apple.developer.carplay-voice-based-conversation"] as? Bool, true)
+        XCTAssertEqual(plist["aps-environment"] as? String, "development",
+                       "Xcode signs distribution builds as production")
     }
 
     func testEntitlementsFileHoldsOnlyGroupVariablesAndNoIdentifiers() throws {
@@ -50,16 +56,17 @@ final class ExtensionKitTests: XCTestCase {
         let plist = try XCTUnwrap(
             PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
         XCTAssertEqual(Set(plist.keys), [
+            "aps-environment",
             "com.apple.developer.carplay-voice-based-conversation",
             "com.apple.security.application-groups",
             "keychain-access-groups",
         ])
+        XCTAssertEqual(plist["aps-environment"] as? String, "development",
+                       "switching shared groups on must keep push")
         XCTAssertEqual(plist["com.apple.developer.carplay-voice-based-conversation"] as? Bool, true,
                        "switching shared groups on must keep CarPlay voice")
         XCTAssertEqual(plist["com.apple.security.application-groups"] as? [String], ["$(FLEET_APP_GROUP_ID)"])
         XCTAssertEqual(plist["keychain-access-groups"] as? [String], ["$(FLEET_KEYCHAIN_GROUP)"])
-        let text = String(decoding: data, as: UTF8.self)
-        XCTAssertFalse(text.contains("aps-environment"), "push entitlement belongs to the push lane")
         XCTAssertTrue(try projectYML().contains("FLEET_KEYCHAIN_GROUP: \"$(AppIdentifierPrefix)"),
                       "keychain group uses the build-variable prefix, never a literal team id")
     }
@@ -147,5 +154,70 @@ final class ExtensionKitTests: XCTestCase {
         XCTAssertEqual(try store.load(item: .pushPrivateKey), key)
         try store.delete(item: .pushPrivateKey)
         XCTAssertNil(try store.load(item: .pushPrivateKey))
+    }
+
+    // MARK: push
+
+    /// The notification service extension has its own switch, also NO by
+    /// default, gating its own shared-groups entitlements file.
+    func testNotificationServiceSwitchIsOffByDefaultAndGatesItsEntitlements() throws {
+        let yml = try projectYML()
+        let target = try XCTUnwrap(yml.components(separatedBy: "  HermesFleetNotificationService:\n")
+            .dropFirst().first?.components(separatedBy: "\n\n").first)
+        XCTAssertTrue(target.contains("type: app-extension"))
+        XCTAssertTrue(target.contains("FLEET_SHARED_GROUPS: \"NO\""), "the extension switch must default to NO")
+        XCTAssertTrue(target.contains("FLEET_NSE_ENTITLEMENTS_YES: Config/NotificationServiceShared.entitlements"))
+        XCTAssertTrue(target.contains("FLEET_NSE_ENTITLEMENTS_NO: \"\""), "switch off = no entitlements")
+        XCTAssertTrue(target.contains("CODE_SIGN_ENTITLEMENTS: \"$(FLEET_NSE_ENTITLEMENTS_$(FLEET_SHARED_GROUPS))\""))
+        XCTAssertEqual(yml.components(separatedBy: "FLEET_SHARED_GROUPS: \"NO\"").count - 1, 2,
+                       "the app and the extension switches are both NO")
+    }
+
+    func testNotificationServiceEntitlementsHoldOnlyGroupVariables() throws {
+        let url = repoRoot.appendingPathComponent("Config/NotificationServiceShared.entitlements")
+        let data = try Data(contentsOf: url)
+        let plist = try XCTUnwrap(
+            PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        XCTAssertEqual(Set(plist.keys), ["com.apple.security.application-groups", "keychain-access-groups"])
+        XCTAssertEqual(plist["com.apple.security.application-groups"] as? [String], ["$(FLEET_APP_GROUP_ID)"])
+        XCTAssertEqual(plist["keychain-access-groups"] as? [String], ["$(FLEET_KEYCHAIN_GROUP)"])
+    }
+
+    func testBuiltAppEnablesRemotePushWithNoCommittedRelay() throws {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let modes = try XCTUnwrap(info["UIBackgroundModes"] as? [String])
+        XCTAssertTrue(modes.contains("remote-notification"))
+        XCTAssertTrue(modes.contains("audio"))
+        XCTAssertEqual(info["FleetPushRelayURL"] as? String, "", "no relay hostname ships in the committed project")
+        XCTAssertTrue(try projectYML().contains("FLEET_PUSH_RELAY_URL: \"\""))
+    }
+
+    func testPushEnvironmentComesFromTheProfile() {
+        func profile(_ aps: String?) -> Data {
+            var entitlements = "<key>application-identifier</key><string>X.example</string>"
+            if let aps { entitlements += "<key>aps-environment</key><string>\(aps)</string>" }
+            let text = "\u{30}\u{82}binary-prefix<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                + "<plist version=\"1.0\"><dict><key>Entitlements</key><dict>\(entitlements)</dict></dict></plist>"
+                + "binary-suffix"
+            return Data(text.utf8)
+        }
+        XCTAssertEqual(PushAPNsEnvironment.environment(fromProfile: profile("development")), .sandbox)
+        XCTAssertEqual(PushAPNsEnvironment.environment(fromProfile: profile("production")), .production)
+        XCTAssertEqual(PushAPNsEnvironment.environment(fromProfile: profile(nil)), .production)
+        XCTAssertEqual(PushAPNsEnvironment.environment(fromProfile: Data("junk".utf8)), .production)
+    }
+
+    func testPushDetailsMarkerFollowsTheSharedContainer() throws {
+        let services = FleetSharedServices.make(
+            configuration: .disabled,
+            fallbackBaseURL: FileManager.default.temporaryDirectory
+                .appendingPathComponent("push-marker-\(UUID().uuidString)", isDirectory: true))
+        let marker = PushDetailsMarker(container: services.container)
+        XCTAssertEqual(services.container.backing, .appContainerFallback,
+                       "with the switch off the extension cannot see the marker")
+        try marker.setAllowed(true)
+        XCTAssertTrue(marker.isAllowed)
+        try marker.setAllowed(false)
+        XCTAssertFalse(marker.isAllowed)
     }
 }
