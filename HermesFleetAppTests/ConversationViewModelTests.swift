@@ -242,15 +242,15 @@ final class ConversationViewModelTests: XCTestCase {
 
         func requestAuthorization() async -> VoiceAuthorization { authorization }
         func startRecording() async throws {
-            lock.lock(); _startCount += 1; lock.unlock()
+            lock.withLock { _startCount += 1 }
         }
         func finishRecording() async throws -> VoiceNoteClip {
-            lock.lock(); _finishCount += 1; lock.unlock()
+            lock.withLock { _finishCount += 1 }
             if let finishError { throw finishError }
             return clip
         }
         func cancelRecording() async {
-            lock.lock(); _cancelCount += 1; lock.unlock()
+            lock.withLock { _cancelCount += 1 }
         }
     }
 
