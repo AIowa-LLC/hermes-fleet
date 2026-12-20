@@ -24,7 +24,14 @@ retention rules.
 - If voice input is used, the app requests microphone and speech-recognition
   access. Speech recognition is required to run on the device; recognized text
   is submitted to the gateway only when the user sends it as a conversation
-  prompt. Audio is not intentionally uploaded by Hermes Fleet.
+  prompt. Dictation audio is not uploaded by Hermes Fleet.
+- If you record a voice note, the recording is attached to your message and
+  sent to the gateway you selected when you send it, together with a
+  transcript made on the device. The temporary recording is deleted from the
+  device once it has been attached, and a voice note you cancel is discarded.
+- If you take a photo or scan a document from the composer, the image or the
+  scanned PDF is sent to the gateway you selected when you send it. Hermes
+  Fleet does not save these to your photo library.
 - Performance timings (for example how long launch or a gateway connection
   took) are kept in memory for the current session, and Apple's MetricKit may
   hand the app a daily summary of launch time, hangs, memory, and crash counts

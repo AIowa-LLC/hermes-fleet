@@ -28,7 +28,7 @@
 	     only — enforced by ATSExceptionDriftTests), but it is absent by
 	     default. -->
 	<key>NSCameraUsageDescription</key>
-	<string>Hermes Fleet uses the camera only to scan your gateway's pairing QR code. No photos or video are saved.</string>
+	<string>Hermes Fleet uses the camera to scan your gateway's pairing QR code, and to take a photo or scan a document when you choose to attach one to a message. Nothing is saved to your photo library.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Hermes Fleet uses Face ID to unlock the app and protect your fleet conversations.</string>
 	<key>NSLocalNetworkUsageDescription</key>
@@ -39,7 +39,7 @@
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Hermes Fleet transcribes your voice on-device so you can speak prompts instead of typing. Only the recognized text is sent to your gateway.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Hermes Fleet uses the microphone to transcribe your spoken prompts on this device.</string>
+	<string>Hermes Fleet uses the microphone to transcribe your spoken prompts on this device, and to record a voice note when you choose to attach one to a message.</string>
 	<!-- Hands-free voice mode keeps listening and speaking with the
 	     screen locked (and in the car) while a voice conversation is on. -->
 	<key>UIBackgroundModes</key>

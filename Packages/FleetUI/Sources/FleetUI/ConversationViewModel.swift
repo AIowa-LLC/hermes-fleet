@@ -425,6 +425,27 @@ public final class ConversationViewModel {
     /// Non-secret composer attachment error banner text (never silent).
     public private(set) var attachmentError: String?
 
+    // MARK: Voice notes (recorded audio attachment)
+
+    /// Where a voice note stands in the composer.
+    public enum VoiceNotePhase: Equatable, Sendable {
+        case idle
+        /// Recording since the given time.
+        case recording(startedAt: Date)
+        /// Stopped; transcribing on the device and staging the audio.
+        case finishing
+    }
+
+    /// The voice-note recorder — fail-closed `UnsupportedVoiceNoteRecorder`
+    /// when none is injected, which hides Voice Note in the Add menu.
+    private let voiceNotes: any VoiceNoteRecording
+    /// True when a real recorder is wired (drives the Add menu item).
+    public var isVoiceNoteAvailable: Bool {
+        !(voiceNotes is UnsupportedVoiceNoteRecorder)
+    }
+    /// The current voice-note step (the sheet renders from it).
+    public private(set) var voiceNotePhase: VoiceNotePhase = .idle
+
     // MARK: R10-T2 — message reactions (Tapback)
 
     /// The reaction seam — fail-closed `UnsupportedReactionProviding` until
@@ -673,6 +694,7 @@ public final class ConversationViewModel {
         openTimeout: Duration = ConversationViewModel.defaultOpenTimeout,
         maxDisplayRows: Int = 200,
         voice: (any VoiceTranscribing)? = nil,
+        voiceNotes: (any VoiceNoteRecording)? = nil,
         prepareForegroundRecovery: (@MainActor () async -> Bool)? = nil,
         inbox: InboxStore? = nil
     ) {
@@ -689,6 +711,7 @@ public final class ConversationViewModel {
         self.inbox = inbox
         // R10-T4: fail-closed voice default when no engine is injected.
         self.voice = voice ?? UnsupportedVoiceTranscriber()
+        self.voiceNotes = voiceNotes ?? UnsupportedVoiceNoteRecorder()
         // Stage 1: the footer's Read Aloud renders only where a real engine
         // was injected (the fail-closed default throws on every speak).
         self.voiceCanSpeak = !(self.voice is UnsupportedVoiceTranscriber)
@@ -2128,6 +2151,94 @@ public final class ConversationViewModel {
     /// Dismiss the composer attachment error banner.
     public func clearAttachmentError() {
         attachmentError = nil
+    }
+
+    /// Show a non-secret note in the composer's attachment banner, for a
+    /// capture flow that attached less than the user captured (for example a
+    /// scan longer than one PDF can carry).
+    public func reportAttachmentNotice(_ message: String) {
+        attachmentError = Redaction.safeText(message)
+    }
+
+    // MARK: Voice notes
+
+    /// Start recording a voice note. Stops any reply being read aloud first,
+    /// and refuses while dictation or hands-free voice holds the microphone.
+    /// Returns true when recording started.
+    @discardableResult
+    public func startVoiceNote() async -> Bool {
+        guard isVoiceNoteAvailable, voiceNotePhase == .idle else { return false }
+        guard openedSessionID != nil else {
+            attachmentError = "Voice note needs an open session"
+            return false
+        }
+        guard !isListening, !isHandsFreeActive else {
+            attachmentError = "Stop voice input before recording a voice note"
+            return false
+        }
+        guard !isUploadingAttachment else {
+            attachmentError = "An attachment is already being added — try again when it finishes"
+            return false
+        }
+        let status = await voiceNotes.requestAuthorization()
+        guard status == .authorized else {
+            attachmentError = status == .denied
+                ? "Microphone access is off for Hermes Fleet. Turn it on in Settings to record a voice note."
+                : "Voice note needs microphone access"
+            return false
+        }
+        await voice.stopSpeaking()
+        do {
+            try await voiceNotes.startRecording()
+        } catch {
+            attachmentError = Redaction.safeText(Self.voiceNoteFailure(error))
+            return false
+        }
+        attachmentError = nil
+        voiceNotePhase = .recording(startedAt: Date())
+        return true
+    }
+
+    /// Stop recording, stage the audio as a file attachment, and return the
+    /// on-device transcript for the composer (nil when there is none). The
+    /// chip lands in `pendingAttachments` like any other attachment, so the
+    /// user can remove it before sending.
+    public func finishVoiceNote() async -> String? {
+        guard case .recording = voiceNotePhase else { return nil }
+        voiceNotePhase = .finishing
+        defer { voiceNotePhase = .idle }
+        let clip: VoiceNoteClip
+        do {
+            clip = try await voiceNotes.finishRecording()
+        } catch {
+            attachmentError = Redaction.safeText(Self.voiceNoteFailure(error))
+            return nil
+        }
+        guard !clip.audio.isEmpty else {
+            attachmentError = "The voice note was empty — try recording again"
+            return nil
+        }
+        let audio = clip.audio
+        await stageAttachment(
+            name: CapturedAttachmentRules.voiceNoteFilename(at: Date()),
+            mime: CapturedAttachmentRules.voiceNoteMIME,
+            byteCount: audio.count,
+            loadBytes: { audio })
+        // A failed upload already shows its banner; the transcript is still
+        // the user's words, so it goes to the composer either way.
+        return clip.transcript
+    }
+
+    /// Stop recording and discard the audio.
+    public func cancelVoiceNote() async {
+        guard case .recording = voiceNotePhase else { return }
+        await voiceNotes.cancelRecording()
+        voiceNotePhase = .idle
+    }
+
+    private static func voiceNoteFailure(_ error: any Error) -> String {
+        if let voiceError = error as? VoiceError { return voiceError.description }
+        return "Voice note failed (\(nonSecret(error)))"
     }
 
     /// Dismiss a non-secret assistant-reply action error.

@@ -38,7 +38,9 @@ see [setup and coverage](../integrations/hermes-liveops/README.md). Since plugin
 0.3.0 the same plugin can also send end-to-end encrypted push notifications
 (approval, clarify, turn end, cron) through the content-blind relay. This is off
 by default and needs the app's device registration (a separate work item); see
-[Push notifications](../integrations/hermes-liveops/README.md#push-notifications).
+[Push notifications](../integrations/hermes-liveops/README.md#push-notifications). Settings shows
+Push only in builds that set `FLEET_PUSH_RELAY_URL` (or on an install that
+already turned it on), so builds with no relay don't offer it.
 
 ## Code blocks in assistant replies
 
@@ -122,6 +124,14 @@ same palette. The card shows:
   session-scoped only, theme-highlight colored; failures surface inline,
   never silent
 - attachments and message reactions
+- capture attachments from the composer's Add menu: Take Photo (a JPEG scaled
+  to 2048 px on its long side), Scan Document (VisionKit's document camera,
+  saved as one PDF; a scan over the gateway's 25-page limit keeps its first
+  25 pages and says so), and Voice Note (mono AAC up to 5 minutes, staged
+  through `file.attach` so the agent gets an `@file:` ref, plus an on-device
+  transcript added to the composer for review). Camera and scan items appear
+  only on devices that support them; nothing is saved to the photo library,
+  and the voice note's temporary file is deleted once its bytes are read
 - attachment previews: a staged photo renders a thumbnail in the composer tray
   and opens full-screen with pinch-zoom; a staged document (PDF, Office/iWork,
   and the text family) opens in QuickLook from a temporary copy of the staged

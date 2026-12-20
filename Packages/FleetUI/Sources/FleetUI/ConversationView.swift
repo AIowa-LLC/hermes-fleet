@@ -152,6 +152,10 @@ public struct ConversationView: View {
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var showingPhotoPicker = false
     @State private var showingFileImporter = false
+    /// Capture flows from the Add dialog: camera, document scan, voice note.
+    @State private var showingCamera = false
+    @State private var showingScanner = false
+    @State private var showingVoiceNote = false
     @State private var showingAddActions = false
     @State private var pendingAddPresentation: PendingAddPresentation?
     /// UI-test breadcrumbs for the Add dialog's picker hand-off (simulator
@@ -218,6 +222,9 @@ public struct ConversationView: View {
     private enum PendingAddPresentation {
         case photo
         case file
+        case camera
+        case scan
+        case voiceNote
     }
 
     /// #228: a `/new` push — always a fresh conversation (no session id).
@@ -449,6 +456,24 @@ public struct ConversationView: View {
                 requestAddPresentation(.file)
             }
             .accessibilityIdentifier("fleet.conversation.attach.file")
+            if AttachmentCaptureAvailability.canTakePhoto {
+                Button("Take Photo…", systemImage: "camera") {
+                    requestAddPresentation(.camera)
+                }
+                .accessibilityIdentifier("fleet.conversation.attach.camera")
+            }
+            if AttachmentCaptureAvailability.canScanDocuments {
+                Button("Scan Document…", systemImage: "doc.viewfinder") {
+                    requestAddPresentation(.scan)
+                }
+                .accessibilityIdentifier("fleet.conversation.attach.scan")
+            }
+            if model.isVoiceNoteAvailable && !model.isHandsFreeActive && !model.isListening {
+                Button("Voice Note…", systemImage: "waveform.badge.mic") {
+                    requestAddPresentation(.voiceNote)
+                }
+                .accessibilityIdentifier("fleet.conversation.attach.voiceNote")
+            }
             let previousPrompts = model.transcript
                 .filter { $0.kind == .user && !$0.text.isEmpty }
                 .suffix(10)
@@ -517,6 +542,37 @@ public struct ConversationView: View {
         // R10-T5: picture/document preview for a staged composer attachment.
         .sheet(item: $previewingAttachment) { attachment in
             AttachmentPreviewSheet(attachment: attachment)
+        }
+        // Capture flows: the photo and the scan are staged like a picked
+        // photo or PDF; nothing is saved to the photo library.
+        .fullScreenCover(isPresented: $showingCamera) {
+            CameraCaptureView { image in
+                showingCamera = false
+                guard let image else { return }
+                isResolvingPickedAttachment = true
+                Task { await stageCameraPhoto(image, model: model) }
+            }
+            .ignoresSafeArea()
+        }
+        .fullScreenCover(isPresented: $showingScanner) {
+            DocumentScannerView { pages, error in
+                showingScanner = false
+                if let error {
+                    model.reportAttachmentNotice(
+                        "The document scanner stopped (\(ConversationViewModel.nonSecret(error))). Try scanning again.")
+                    return
+                }
+                guard !pages.isEmpty else { return }
+                isResolvingPickedAttachment = true
+                Task { await stageScannedDocument(pages, model: model) }
+            }
+            .ignoresSafeArea()
+        }
+        .sheet(isPresented: $showingVoiceNote) {
+            VoiceNoteSheet(model: model) { transcript in
+                composerText = CapturedAttachmentRules.composerText(
+                    appendingTranscript: transcript, to: composerText)
+            }
         }
         // R9-T4: navigate to a successfully forked session.
         .onChange(of: model.forkedSession?.storedSessionID ?? model.forkedSession?.sessionID) { _, newID in
@@ -607,6 +663,12 @@ public struct ConversationView: View {
                 showingPhotoPicker = true
             case .file:
                 showingFileImporter = true
+            case .camera:
+                showingCamera = true
+            case .scan:
+                showingScanner = true
+            case .voiceNote:
+                showingVoiceNote = true
             }
             if await SystemPresentationGate.waitForNewPresentation(
                 since: before, timeout: SystemPresentationGate.pickerPresentationTimeout) {
@@ -624,7 +686,14 @@ public struct ConversationView: View {
                     return
                 }
             }
-            let stillRequested = pending == .photo ? showingPhotoPicker : showingFileImporter
+            let stillRequested: Bool
+            switch pending {
+            case .photo: stillRequested = showingPhotoPicker
+            case .file: stillRequested = showingFileImporter
+            case .camera: stillRequested = showingCamera
+            case .scan: stillRequested = showingScanner
+            case .voiceNote: stillRequested = showingVoiceNote
+            }
             guard stillRequested, scenePhase != .background else {
                 traceAdd("ended:\(pending) try=\(attempt)")
                 return
@@ -637,6 +706,9 @@ public struct ConversationView: View {
             switch pending {
             case .photo: showingPhotoPicker = false
             case .file: showingFileImporter = false
+            case .camera: showingCamera = false
+            case .scan: showingScanner = false
+            case .voiceNote: showingVoiceNote = false
             }
             try? await Task.sleep(for: .milliseconds(150))
             await SystemPresentationGate.waitUntilIdle()
@@ -1503,6 +1575,39 @@ enum ConversationHeaderChips {
         .accessibilityIdentifier("fleet.conversation.reply-action.error")
     }
 
+
+    /// Stage a camera photo as a JPEG (scaled to `photoMaxLongSide`).
+    private func stageCameraPhoto(_ image: UIImage, model: ConversationViewModel) async {
+        defer { isResolvingPickedAttachment = false }
+        guard let jpeg = CapturedAttachmentEncoder.photoJPEG(image) else {
+            model.reportAttachmentNotice("The photo could not be prepared. Try taking it again.")
+            return
+        }
+        await model.stageAttachment(
+            name: CapturedAttachmentRules.photoFilename(at: Date()),
+            mime: "image/jpeg",
+            byteCount: jpeg.count,
+            loadBytes: { jpeg })
+    }
+
+    /// Stage scanned pages as one PDF. A scan longer than the gateway's page
+    /// limit keeps its first pages and says so in the composer banner.
+    private func stageScannedDocument(_ pages: [UIImage], model: ConversationViewModel) async {
+        defer { isResolvingPickedAttachment = false }
+        guard let pdf = CapturedAttachmentEncoder.scanPDF(pages) else {
+            model.reportAttachmentNotice("The scan could not be prepared. Try scanning again.")
+            return
+        }
+        await model.stageAttachment(
+            name: CapturedAttachmentRules.scanFilename(at: Date()),
+            mime: "application/pdf",
+            byteCount: pdf.count,
+            loadBytes: { pdf })
+        if model.attachmentError == nil,
+           let notice = CapturedAttachmentRules.scanLimitNotice(captured: pages.count) {
+            model.reportAttachmentNotice(notice)
+        }
+    }
 
     /// Load picked photo bytes (the gateway image allowlist: PNG/JPEG/GIF/
     /// WebP/BMP) and stage them. HEIC/other camera formats convert to JPEG

@@ -213,6 +213,47 @@ final class ConversationViewModelTests: XCTestCase {
         }
     }
 
+    /// Voice-note recorder double: scripted authorization, clip and failures,
+    /// with call counts so tests can prove what ran.
+    private final class ScriptedVoiceNoteRecorder: VoiceNoteRecording, @unchecked Sendable {
+        private let lock = NSLock()
+        private var _authorization: VoiceAuthorization = .authorized
+        private var _clip = VoiceNoteClip(audio: Data("m4a-bytes".utf8), duration: 4, transcript: "check the deploy logs")
+        private var _finishError: VoiceError?
+        private var _startCount = 0
+        private var _finishCount = 0
+        private var _cancelCount = 0
+
+        var authorization: VoiceAuthorization {
+            get { lock.lock(); defer { lock.unlock() }; return _authorization }
+            set { lock.lock(); _authorization = newValue; lock.unlock() }
+        }
+        var clip: VoiceNoteClip {
+            get { lock.lock(); defer { lock.unlock() }; return _clip }
+            set { lock.lock(); _clip = newValue; lock.unlock() }
+        }
+        var finishError: VoiceError? {
+            get { lock.lock(); defer { lock.unlock() }; return _finishError }
+            set { lock.lock(); _finishError = newValue; lock.unlock() }
+        }
+        var startCount: Int { lock.lock(); defer { lock.unlock() }; return _startCount }
+        var finishCount: Int { lock.lock(); defer { lock.unlock() }; return _finishCount }
+        var cancelCount: Int { lock.lock(); defer { lock.unlock() }; return _cancelCount }
+
+        func requestAuthorization() async -> VoiceAuthorization { authorization }
+        func startRecording() async throws {
+            lock.withLock { _startCount += 1 }
+        }
+        func finishRecording() async throws -> VoiceNoteClip {
+            lock.withLock { _finishCount += 1 }
+            if let finishError { throw finishError }
+            return clip
+        }
+        func cancelRecording() async {
+            lock.withLock { _cancelCount += 1 }
+        }
+    }
+
     private final class ScriptedAttachmentStaging: AttachmentStagingProviding, @unchecked Sendable {
         private let lock = NSLock()
         private var _imageSessionIDs: [String] = []
@@ -499,7 +540,8 @@ final class ConversationViewModelTests: XCTestCase {
         biometrics: any AppLockBiometricAuth = NeverLockBiometricAuth(),
         prepareForegroundRecovery: (@MainActor () async -> Bool)? = nil,
         openTimeout: Duration = ConversationViewModel.defaultOpenTimeout,
-        inbox: InboxStore? = nil
+        inbox: InboxStore? = nil,
+        voiceNotes: (any VoiceNoteRecording)? = nil
     ) async throws -> (ScriptedSession, ConversationViewModel) {
         let scripted = ScriptedSession()
         cache = try SwiftDataCacheStore.makeInMemory()
@@ -515,6 +557,7 @@ final class ConversationViewModelTests: XCTestCase {
             biometrics: biometrics,
             statusInterval: .milliseconds(10),
             openTimeout: openTimeout,
+            voiceNotes: voiceNotes,
             prepareForegroundRecovery: prepareForegroundRecovery,
             inbox: inbox
         )
@@ -1177,6 +1220,116 @@ final class ConversationViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.transcript.last?.kind, .user)
         XCTAssertEqual(viewModel.transcript.last?.text, "retry this\n@file:attachments/notes.md")
         XCTAssertNotNil(viewModel.errorMessage)
+    }
+
+    // MARK: - Voice notes
+
+    func testVoiceNoteIsHiddenWithoutARecorder() async throws {
+        let (_, viewModel) = try await makeFixture()
+        await viewModel.start()
+        XCTAssertFalse(viewModel.isVoiceNoteAvailable, "no recorder wired means no Voice Note in the Add menu")
+        let started = await viewModel.startVoiceNote()
+        XCTAssertFalse(started)
+        XCTAssertEqual(viewModel.voiceNotePhase, .idle)
+    }
+
+    func testVoiceNoteAttachesTheRecordingAndHandsBackTheTranscript() async throws {
+        let recorder = ScriptedVoiceNoteRecorder()
+        let (_, viewModel) = try await makeFixture(voiceNotes: recorder)
+        await viewModel.start()
+        XCTAssertTrue(viewModel.isVoiceNoteAvailable)
+
+        let started = await viewModel.startVoiceNote()
+        XCTAssertTrue(started)
+        guard case .recording = viewModel.voiceNotePhase else {
+            return XCTFail("recording must be under way, got \(viewModel.voiceNotePhase)")
+        }
+
+        let transcript = await viewModel.finishVoiceNote()
+
+        XCTAssertEqual(transcript, "check the deploy logs", "the on-device transcript goes back to the composer")
+        XCTAssertEqual(viewModel.voiceNotePhase, .idle)
+        XCTAssertEqual(recorder.startCount, 1)
+        XCTAssertEqual(recorder.finishCount, 1)
+        XCTAssertEqual(viewModel.pendingAttachments.count, 1)
+        let chip = try XCTUnwrap(viewModel.pendingAttachments.first)
+        XCTAssertTrue(chip.displayName.hasPrefix("voice-note-"), chip.displayName)
+        XCTAssertTrue(chip.displayName.hasSuffix(".m4a"), chip.displayName)
+        XCTAssertEqual(chip.mimeType, "audio/mp4")
+        XCTAssertEqual(chip.refText, "@file:attachments/\(chip.displayName)",
+                       "a voice note is staged as a file the agent can open")
+        XCTAssertEqual(chip.previewBytes, Data("m4a-bytes".utf8), "the staged bytes are exactly the recording")
+        XCTAssertNil(viewModel.attachmentError)
+    }
+
+    func testVoiceNoteWithoutATranscriptStillAttachesTheAudio() async throws {
+        let recorder = ScriptedVoiceNoteRecorder()
+        recorder.clip = VoiceNoteClip(audio: Data("quiet".utf8), duration: 2, transcript: nil)
+        let (_, viewModel) = try await makeFixture(voiceNotes: recorder)
+        await viewModel.start()
+
+        await viewModel.startVoiceNote()
+        let transcript = await viewModel.finishVoiceNote()
+
+        XCTAssertNil(transcript)
+        XCTAssertEqual(viewModel.pendingAttachments.count, 1, "speech recognition being off must not drop the recording")
+    }
+
+    func testCancelledVoiceNoteAttachesNothing() async throws {
+        let recorder = ScriptedVoiceNoteRecorder()
+        let (_, viewModel) = try await makeFixture(voiceNotes: recorder)
+        await viewModel.start()
+
+        await viewModel.startVoiceNote()
+        await viewModel.cancelVoiceNote()
+
+        XCTAssertEqual(recorder.cancelCount, 1)
+        XCTAssertEqual(recorder.finishCount, 0)
+        XCTAssertEqual(viewModel.voiceNotePhase, .idle)
+        XCTAssertTrue(viewModel.pendingAttachments.isEmpty)
+        let late = await viewModel.finishVoiceNote()
+        XCTAssertNil(late, "finishing after a cancel must not attach anything")
+        XCTAssertTrue(viewModel.pendingAttachments.isEmpty)
+    }
+
+    func testDeniedMicrophoneExplainsAndNeverRecords() async throws {
+        let recorder = ScriptedVoiceNoteRecorder()
+        recorder.authorization = .denied
+        let (_, viewModel) = try await makeFixture(voiceNotes: recorder)
+        await viewModel.start()
+
+        let started = await viewModel.startVoiceNote()
+
+        XCTAssertFalse(started)
+        XCTAssertEqual(recorder.startCount, 0)
+        XCTAssertEqual(viewModel.voiceNotePhase, .idle)
+        XCTAssertTrue(viewModel.attachmentError?.contains("Settings") ?? false,
+                      "a denied microphone must say where to turn it on, got \(viewModel.attachmentError ?? "nil")")
+    }
+
+    func testRecorderFailureShowsInTheBannerAndAttachesNothing() async throws {
+        let recorder = ScriptedVoiceNoteRecorder()
+        recorder.finishError = .captureFailed("the recording could not be read")
+        let (_, viewModel) = try await makeFixture(voiceNotes: recorder)
+        await viewModel.start()
+
+        await viewModel.startVoiceNote()
+        let transcript = await viewModel.finishVoiceNote()
+
+        XCTAssertNil(transcript)
+        XCTAssertTrue(viewModel.pendingAttachments.isEmpty)
+        XCTAssertEqual(viewModel.voiceNotePhase, .idle)
+        XCTAssertTrue(viewModel.attachmentError?.contains("could not be read") ?? false,
+                      "a failed recording is never silent, got \(viewModel.attachmentError ?? "nil")")
+    }
+
+    func testCaptureNoticeShowsInTheAttachmentBanner() async throws {
+        let (_, viewModel) = try await makeFixture()
+        let notice = try XCTUnwrap(CapturedAttachmentRules.scanLimitNotice(captured: 30))
+        viewModel.reportAttachmentNotice(notice)
+        XCTAssertEqual(viewModel.attachmentError, notice)
+        viewModel.clearAttachmentError()
+        XCTAssertNil(viewModel.attachmentError)
     }
 
     // MARK: - P0-8 event taxonomy + turn isolation
