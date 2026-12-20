@@ -73,6 +73,14 @@ public typealias FleetCronDashboardFactory = @Sendable (
     _ gateway: FleetGateway
 ) -> any CronDashboardProviding
 
+/// Builds a per-gateway conversation search (`GET /api/sessions/search`).
+/// SwiftUI depends only on the FleetCore `SessionSearching` seam. Nil for a
+/// gateway with no REST endpoint; production builds a
+/// `DashboardSessionSearchClient`; tests inject doubles.
+public typealias FleetSessionSearchFactory = @Sendable (
+    _ gateway: FleetGateway
+) -> (any SessionSearching)?
+
 /// Card D — builds a per-gateway artifact retriever (`GET /api/media`).
 /// Same M0-guard construction as the seams above: SwiftUI depends only on
 /// the FleetCore `ArtifactRetrieving` seam — never on the transport module.
@@ -560,6 +568,9 @@ public final class AppEnvironment {
     /// Card B: the dashboard cron seam factory (nil in environments that
     /// have no REST cron surface wired — the Cron destination fails closed).
     private let cronDashboardFactory: FleetCronDashboardFactory?
+    /// Search across conversations on each gateway (nil: Chats only filters
+    /// what is already loaded).
+    private let sessionSearchFactory: FleetSessionSearchFactory?
     /// Card D: per-gateway artifact retriever factory (nil in environments
     /// with no artifact transport wired — inline generation media and the
     /// Artifacts destination then report "unavailable", fail closed).
@@ -676,6 +687,9 @@ public final class AppEnvironment {
     /// as the management seams; the Cron destination binds one on appear).
     private var cronDashboards: [GatewayID: any CronDashboardProviding] = [:]
 
+    /// Lazily-built conversation searches per gateway.
+    private var sessionSearches: [GatewayID: any SessionSearching] = [:]
+
     /// R9-T7: lazily-built learning seams per gateway (same lifetime as
     /// the management seams).
     private var learningSeams: [GatewayID: any GatewayLearningProviding] = [:]
@@ -709,6 +723,7 @@ public final class AppEnvironment {
         kanbanWatcherFactory: FleetKanbanWatcherFactory? = nil,
         managementSeamFactory: FleetManagementSeamFactory? = nil,
         cronDashboardFactory: FleetCronDashboardFactory? = nil,
+        sessionSearchFactory: FleetSessionSearchFactory? = nil,
         artifactRetrievalFactory: FleetArtifactRetrievalFactory? = nil,
         artifactLibrary: FleetArtifactLibrary? = nil,
         learningSeamFactory: FleetLearningSeamFactory? = nil,
@@ -756,6 +771,7 @@ public final class AppEnvironment {
         self.kanbanWatcherFactory = kanbanWatcherFactory
         self.managementSeamFactory = managementSeamFactory
         self.cronDashboardFactory = cronDashboardFactory
+        self.sessionSearchFactory = sessionSearchFactory
         self.artifactRetrievalFactory = artifactRetrievalFactory
         self.artifactLibrary = artifactLibrary ?? FleetArtifactLibrary(url: FleetArtifactLibrary.defaultURL())
         self.learningSeamFactory = learningSeamFactory
@@ -3002,6 +3018,7 @@ public final class AppEnvironment {
         if let connection = activeConnections[id] { await connection.disconnect() }
         if let conversation = conversationSessions[id] { await conversation.disconnect() }
         if let watcher = kanbanWatchers.removeValue(forKey: id) { await watcher.stop() }
+        sessionSearches.removeValue(forKey: id)
         if let seam = managementSeams[id] {
             await (seam as? any GatewaySessionDisconnecting)?.disconnect()
         }
@@ -3677,6 +3694,30 @@ public final class AppEnvironment {
         let seam = factory(gateway)
         cronDashboards[gatewayID] = seam
         return seam
+    }
+
+    // MARK: Conversation search across gateways
+
+    /// True when this build can search conversations on the gateways.
+    public var canSearchGateways: Bool { sessionSearchFactory != nil }
+
+    /// The conversation search for a gateway, or nil when none is wired or
+    /// the gateway has no REST endpoint.
+    public func makeSessionSearch(for gatewayID: GatewayID) -> (any SessionSearching)? {
+        if let existing = sessionSearches[gatewayID] { return existing }
+        guard let factory = sessionSearchFactory,
+              let gateway = gateways.first(where: { $0.id == gatewayID }),
+              let search = factory(gateway) else { return nil }
+        sessionSearches[gatewayID] = search
+        return search
+    }
+
+    /// Every gateway's search, in roster order. Gateways with no search are
+    /// still counted in `total`, so the screen can say how many answered.
+    public func sessionSearchTargets() -> (targets: [(GatewayID, any SessionSearching)], total: Int) {
+        let ids = gateways.map(\.id)
+        let targets = ids.compactMap { id in makeSessionSearch(for: id).map { (id, $0) } }
+        return (targets, ids.count)
     }
 
     // MARK: True Bots Mode — canonical Bot Chat

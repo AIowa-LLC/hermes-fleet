@@ -68,6 +68,12 @@ same palette. The card shows:
   within each gateway/profile and order conversations by last activity.
   Scheduled runs and external messaging threads belong to their own surfaces
   and do not appear as duplicate chats.
+- search every conversation on every gateway from Chats: the gateway searches
+  titles and message text (`GET /api/sessions/search`), and matches that are
+  not already listed show under "On your gateways" with the matching text and
+  open in their bot. Typing is debounced, a newer query cancels the older one,
+  and a gateway that can't search is named in "Searched 2 of 3 gateways"
+  rather than treated as having no matches. Queries are never logged.
 - create and resume sessions
 - stream assistant output and tool activity
 - reconnect and recover missed events
