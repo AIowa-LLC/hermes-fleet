@@ -137,8 +137,10 @@ struct DocumentScannerView: UIViewControllerRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(onFinish: onFinish) }
 
+    /// `@preconcurrency`: VisionKit's delegate protocol carries no actor
+    /// annotation, but the scanner calls it on the main thread.
     @MainActor
-    final class Coordinator: NSObject, VNDocumentCameraViewControllerDelegate {
+    final class Coordinator: NSObject, @preconcurrency VNDocumentCameraViewControllerDelegate {
         let onFinish: ([UIImage], (any Error)?) -> Void
         init(onFinish: @escaping ([UIImage], (any Error)?) -> Void) { self.onFinish = onFinish }
 
@@ -183,7 +185,7 @@ struct VoiceNoteSheet: View {
 
             TimelineView(.periodic(from: .now, by: 0.5)) { context in
                 Text(CapturedAttachmentRules.elapsedLabel(elapsed(at: context.date)))
-                    .font(.system(size: 44, weight: .semibold, design: .rounded).monospacedDigit())
+                    .font(.system(.largeTitle, design: .rounded, weight: .semibold).monospacedDigit())
                     .foregroundStyle(theme.textPrimary)
                     .accessibilityLabel(timerAccessibilityLabel(at: context.date))
             }
