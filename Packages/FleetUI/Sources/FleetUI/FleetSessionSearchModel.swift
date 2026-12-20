@@ -93,11 +93,11 @@ public final class FleetSessionSearchModel {
 
     /// Hits for conversations not already shown in the loaded list, keyed
     /// as `gatewayID/sessionID`.
-    public static func unseen(_ hits: [SessionSearchHit], shownKeys: Set<String>) -> [SessionSearchHit] {
+    public nonisolated static func unseen(_ hits: [SessionSearchHit], shownKeys: Set<String>) -> [SessionSearchHit] {
         hits.filter { !shownKeys.contains(key(gatewayID: $0.gatewayID, sessionID: $0.sessionID)) }
     }
 
-    public static func key(gatewayID: GatewayID, sessionID: String) -> String {
+    public nonisolated static func key(gatewayID: GatewayID, sessionID: String) -> String {
         "\(gatewayID.rawValue)/\(sessionID)"
     }
 
