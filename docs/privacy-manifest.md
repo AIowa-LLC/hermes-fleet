@@ -20,6 +20,14 @@ HighlightSwift directly at the same revision (`99c431b`) that
 SwiftStreamingMarkdown already pins transitively, so the resolved graph is
 unchanged.
 
+The Terminal adds SwiftTerm (MIT, `FleetUI`, pinned to the v1.18.0 commit
+`7691f85b222a67a66b58499e1b2647443cf0dda7`) and swift-nio-ssh (Apache 2.0,
+`FleetNetworking`, v0.15.5 commit `e5c5ca7f3a57d8a5361e8c773c9ef98d8db3ca7e`)
+with its swift-nio (exactly 2.106.1), swift-crypto and swift-atomics
+dependencies. SwiftTerm also brings swift-argument-parser and
+swift-docc-plugin into the resolved graph for its own tools; neither is
+linked into the app. The final-RC archive audit below must cover these.
+
 The repository does not commit `Package.resolved` or SwiftPM's checkout
 directory (`Package.resolved` is ignored), so a fresh clone cannot prove the
 resolved transitive dependency graph or inspect third-party bundle manifests.
@@ -63,6 +71,7 @@ local settings/state. Line numbers belong to the source snapshot above.
 | `Packages/FleetUI/Sources/FleetUI/FleetAppearance.swift` | 45, 47 |
 | `Packages/FleetUI/Sources/FleetUI/FleetDestinations.swift` | 92, 98, 108 |
 | `Packages/FleetUI/Sources/FleetUI/FleetTabView.swift` | 145, 172 |
+| `Packages/FleetUI/Sources/FleetUI/FleetTerminalModel.swift` | 32, 34 |
 | `Packages/FleetUI/Sources/FleetUI/FleetThemePalette.swift` | 662, 665, 693 |
 | `Packages/FleetUI/Sources/FleetUI/FleetUnreadStore.swift` | 17, 25, 34, 43, 61, 72, 80, 88 |
 | `Packages/FleetUI/Sources/FleetUI/GatewayResourceView.swift` | 64, 71, 207 |

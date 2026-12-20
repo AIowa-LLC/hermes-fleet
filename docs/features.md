@@ -18,6 +18,7 @@ The app has eight top-level destinations — **Bots, Chats, Groups, Scheduled, K
 - per-gateway health information
 - Owner-authenticated phone enrollment with advanced manual/legacy QR setup
 - **Gateway Detail** — per-machine cockpit: identity, contextual connection controls, current work, the machine's Needs You item, and dense resource rows (Bots, Groups, Projects, Kanban, Schedules, Skills, Memory, Connection)
+- **Terminal** — an SSH shell on the machine a gateway runs on, opened from Gateway Detail. Sign-in uses an Ed25519 key made on this iPhone (copy its `authorized_keys` line from the Terminal screen); passwords are never asked for or stored. The first connection shows the server's key fingerprint and asks before trusting it; a later key change is refused until you forget the saved key. Host, port and user name are remembered per gateway. Servers can't read or write the clipboard or open links. Built on swift-nio-ssh and SwiftTerm.
 
 ## Fleet Home and coverage honesty
 

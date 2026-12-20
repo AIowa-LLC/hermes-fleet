@@ -10,6 +10,7 @@ struct GatewayDetailView: View {
     let gatewayID: GatewayID
     @State private var authGatewayID: GatewayID?
     @State private var operationError: String?
+    @State private var terminalGatewayID: GatewayID?
 
     private var gateway: FleetGateway? { environment.gateway(for: gatewayID) }
     private var connectionState: GatewayConnectionState { environment.connectionStates[gatewayID] ?? .idle }
@@ -66,6 +67,14 @@ struct GatewayDetailView: View {
                     resource("Schedules", "calendar", .cron(gatewayID), "cron")
                     resource("Skills", "sparkles", .skills(gatewayID), "skills")
                     resource("Memory", "point.3.connected.trianglepath.dotted", .memoryGraph(gatewayID), "memory")
+                    if environment.terminal != nil {
+                        Button {
+                            terminalGatewayID = gatewayID
+                        } label: {
+                            Label("Terminal", systemImage: "apple.terminal")
+                        }
+                        .accessibilityIdentifier("fleet.gateway-detail.\(gatewayID.rawValue).terminal")
+                    }
                 }
                 // RC-84 P1: the honest capability/compatibility report —
                 // detected from real probes, collapsed by default.
@@ -98,6 +107,16 @@ struct GatewayDetailView: View {
             .navigationBarTitleDisplayMode(.inline)
             .sheet(item: $authGatewayID) { id in
                 GatewayAuthSheet(environment: environment, gatewayID: id)
+            }
+            .fullScreenCover(item: $terminalGatewayID) { id in
+                if let services = environment.terminal {
+                    FleetTerminalScreen(
+                        services: services,
+                        gatewayID: id,
+                        gatewayName: gateway.displayName,
+                        suggestedHost: TerminalHostRules.suggestedHost(for: gateway.endpoint)
+                    )
+                }
             }
             .alert("Connection action failed", isPresented: Binding(
                 get: { operationError != nil },

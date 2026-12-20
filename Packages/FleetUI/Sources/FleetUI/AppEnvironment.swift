@@ -537,6 +537,9 @@ public final class AppEnvironment {
     private let tlsKeyProbe: (any TLSKeyProbing)?
     private let nativeOAuthSignIn: FleetNativeOAuthSignInHandler?
     private let nativeOAuthSignOut: FleetNativeOAuthSignOutHandler?
+    /// Terminal: SSH to the machine a gateway runs on. Nil in scripted and
+    /// test environments, which hides the Terminal row.
+    public let terminal: FleetTerminalServices?
     /// ADR-0012: the launch cache (last-good roster + session lists).
     /// Defaults to an in-memory store; the composition root injects the
     /// SwiftData-backed concrete. Structurally non-secret.
@@ -757,7 +760,8 @@ public final class AppEnvironment {
         ownerEnrollment: (any OwnerEnrollmentProviding)? = nil,
         pairingService: (any GatewayPairing)? = nil,
         nativeOAuthSignIn: FleetNativeOAuthSignInHandler? = nil,
-        nativeOAuthSignOut: FleetNativeOAuthSignOutHandler? = nil
+        nativeOAuthSignOut: FleetNativeOAuthSignOutHandler? = nil,
+        terminal: FleetTerminalServices? = nil
     ) {
         self.registry = registry
         self.roster = roster
@@ -816,6 +820,7 @@ public final class AppEnvironment {
         self.pairingService = pairingService
         self.nativeOAuthSignIn = nativeOAuthSignIn
         self.nativeOAuthSignOut = nativeOAuthSignOut
+        self.terminal = terminal
         self.pairing = PairingCoordinator(service: pairingService)
         self.roomSourceFactory = roomSourceFactory
         self.roomCommandFactory = roomCommandFactory
@@ -3007,6 +3012,7 @@ public final class AppEnvironment {
         cancelConnectionRecovery(for: id)
         connectionIntent.clear(id)
         localCredentialFailures.remove(id)
+        terminal?.hostSettings.remove(for: id)
         let removedRoutes = sessionRoutes(on: id)
         for route in removedRoutes {
             invalidateSessions(for: route)
