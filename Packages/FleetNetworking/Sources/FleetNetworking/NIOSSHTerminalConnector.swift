@@ -19,16 +19,13 @@ public struct NIOSSHTerminalConnector: TerminalConnecting {
         privateKey: Data,
         checkHostKey: @escaping @Sendable (String) async -> Bool
     ) async throws -> any TerminalSession {
-        let key: Curve25519.Signing.PrivateKey
-        do {
-            key = try Curve25519.Signing.PrivateKey(rawRepresentation: privateKey)
-        } catch {
+        guard let signingKey = try? Curve25519.Signing.PrivateKey(rawRepresentation: privateKey) else {
             throw TerminalConnectionError.identityUnavailable
         }
         let outcome = SSHConnectOutcome()
         let userAuth = DeviceKeyAuthenticationDelegate(
             username: request.settings.username,
-            privateKey: NIOSSHPrivateKey(ed25519Key: key),
+            privateKey: NIOSSHPrivateKey(ed25519Key: signingKey),
             outcome: outcome
         )
         let serverAuth = HostKeyCheckDelegate(check: checkHostKey, outcome: outcome)
