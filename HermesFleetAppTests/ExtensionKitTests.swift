@@ -169,8 +169,8 @@ final class ExtensionKitTests: XCTestCase {
         XCTAssertTrue(target.contains("FLEET_NSE_ENTITLEMENTS_YES: Config/NotificationServiceShared.entitlements"))
         XCTAssertTrue(target.contains("FLEET_NSE_ENTITLEMENTS_NO: \"\""), "switch off = no entitlements")
         XCTAssertTrue(target.contains("CODE_SIGN_ENTITLEMENTS: \"$(FLEET_NSE_ENTITLEMENTS_$(FLEET_SHARED_GROUPS))\""))
-        XCTAssertEqual(yml.components(separatedBy: "FLEET_SHARED_GROUPS: \"NO\"").count - 1, 2,
-                       "the app and the extension switches are both NO")
+        XCTAssertEqual(yml.components(separatedBy: "FLEET_SHARED_GROUPS: \"NO\"").count - 1, 3,
+                       "the app, notification service and widget switches are all NO")
     }
 
     func testNotificationServiceEntitlementsHoldOnlyGroupVariables() throws {
@@ -219,5 +219,69 @@ final class ExtensionKitTests: XCTestCase {
         XCTAssertTrue(marker.isAllowed)
         try marker.setAllowed(false)
         XCTAssertFalse(marker.isAllowed)
+    }
+
+    // MARK: widgets
+
+    /// The widget extension has its own switch, NO by default, gating an
+    /// entitlements file that holds only the App Group.
+    func testWidgetSwitchIsOffByDefaultAndGatesOnlyTheAppGroup() throws {
+        let yml = try projectYML()
+        let target = try XCTUnwrap(yml.components(separatedBy: "  HermesFleetWidgets:\n")
+            .dropFirst().first?.components(separatedBy: "\n\n").first)
+        XCTAssertTrue(target.contains("type: app-extension"))
+        XCTAssertTrue(target.contains("FLEET_SHARED_GROUPS: \"NO\""))
+        XCTAssertTrue(target.contains("FLEET_WIDGET_ENTITLEMENTS_NO: \"\""), "switch off = no entitlements")
+        XCTAssertTrue(target.contains("CODE_SIGN_ENTITLEMENTS: \"$(FLEET_WIDGET_ENTITLEMENTS_$(FLEET_SHARED_GROUPS))\""))
+
+        let data = try Data(contentsOf: repoRoot.appendingPathComponent("Config/WidgetsShared.entitlements"))
+        let plist = try XCTUnwrap(
+            PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        XCTAssertEqual(Set(plist.keys), ["com.apple.security.application-groups"],
+                       "the widget reads the snapshot only: no keychain group")
+    }
+
+    @MainActor
+    func testWidgetPublisherWritesOnlyWhenTheFleetChanges() throws {
+        let services = FleetSharedServices.make(
+            configuration: .disabled,
+            fallbackBaseURL: FileManager.default.temporaryDirectory
+                .appendingPathComponent("widgets-\(UUID().uuidString)", isDirectory: true))
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "widgets-\(UUID().uuidString)"))
+        var reloads = 0
+        let publisher = FleetWidgetPublisher(
+            shared: services,
+            handles: FleetGatewayHandleRegistry(defaults: defaults),
+            reloadWidgets: { reloads += 1 })
+        let id = GatewayID(rawValue: "synthetic-box")
+        let gateways = [FleetGateway(id: id, displayName: "Synthetic Box")]
+        let working = [FleetBot(route: Route(gatewayID: id, profileSlug: ProfileSlug(rawValue: "default")),
+                                displayName: "Default", activity: .working)]
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+        XCTAssertTrue(publisher.publish(gateways: gateways, bots: working, appLockEnabled: false, now: now))
+        XCTAssertFalse(publisher.publish(gateways: gateways, bots: working, appLockEnabled: false,
+                                         now: now.addingTimeInterval(60)), "nothing changed")
+        XCTAssertTrue(publisher.publish(gateways: gateways, bots: [], appLockEnabled: false,
+                                        now: now.addingTimeInterval(120)))
+        XCTAssertTrue(publisher.publish(gateways: gateways, bots: [], appLockEnabled: true,
+                                        now: now.addingTimeInterval(180)), "App Lock hides names")
+        XCTAssertEqual(reloads, 3)
+
+        let snapshot = try XCTUnwrap(try services.snapshotStore.read())
+        XCTAssertEqual(snapshot.gateways.first?.displayLabel, "Gateway 1")
+        let raw = String(decoding: try Data(contentsOf: services.snapshotStore.fileURL), as: UTF8.self)
+        XCTAssertFalse(raw.contains("synthetic-box"), "the gateway id never reaches the widget")
+    }
+
+    func testGatewayHandlesAreStableAndForgottenWhenAGatewayGoes() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "handles-\(UUID().uuidString)"))
+        let registry = FleetGatewayHandleRegistry(defaults: defaults)
+        let box = GatewayID(rawValue: "box")
+        let first = try XCTUnwrap(registry.handle(for: box))
+        XCTAssertTrue(OpaqueGatewayHandle.isValid(first))
+        XCTAssertEqual(registry.handle(for: box), first)
+        registry.retain(only: [])
+        XCTAssertNotEqual(registry.handle(for: box), first, "a removed gateway gets a fresh handle")
     }
 }

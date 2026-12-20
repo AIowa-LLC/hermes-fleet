@@ -1,4 +1,6 @@
 import Foundation
+import WidgetKit
+import FleetCore
 import FleetClientKit
 import FleetSecurity
 
@@ -56,5 +58,96 @@ struct FleetSharedServices: Sendable {
             gateways: gateways, appLockEnabled: appLockEnabled, now: now)
         try snapshotStore.write(snapshot)
         return snapshot
+    }
+}
+
+/// App-private map from each gateway to the random handle the widgets see.
+/// A `GatewayID` can embed a host and port, so it never leaves the app; the
+/// snapshot carries only these handles. Kept in the app's own defaults.
+struct FleetGatewayHandleRegistry: @unchecked Sendable {
+    static let defaultsKey = "fleet.extension.gatewayHandles.v1"
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    /// The handle for `gatewayID`, made and saved the first time.
+    func handle(for gatewayID: GatewayID) -> String? {
+        var map = defaults.dictionary(forKey: Self.defaultsKey) as? [String: String] ?? [:]
+        if let existing = map[gatewayID.rawValue], OpaqueGatewayHandle.isValid(existing) {
+            return existing
+        }
+        guard let fresh = OpaqueGatewayHandle.generate() else { return nil }
+        map[gatewayID.rawValue] = fresh
+        defaults.set(map, forKey: Self.defaultsKey)
+        return fresh
+    }
+
+    /// Forget handles for gateways that were removed.
+    func retain(only gatewayIDs: Set<GatewayID>) {
+        guard let map = defaults.dictionary(forKey: Self.defaultsKey) as? [String: String] else { return }
+        let kept = map.filter { gatewayIDs.contains(GatewayID(rawValue: $0.key)) }
+        if kept.count != map.count { defaults.set(kept, forKey: Self.defaultsKey) }
+    }
+}
+
+/// Writes the widget snapshot when the fleet's state changes and asks
+/// WidgetKit to redraw. Skips the write (and the reload) when nothing the
+/// widgets show has changed.
+@MainActor
+final class FleetWidgetPublisher {
+    private let shared: FleetSharedServices
+    private let handles: FleetGatewayHandleRegistry
+    private let reloadWidgets: @MainActor () -> Void
+    private var lastPublished: ExtensionSnapshot?
+    /// Rewrite an unchanged snapshot after this long, so the widget's
+    /// "Updated …" time stays honest while the app is open.
+    static let refreshAfter: TimeInterval = 15 * 60
+
+    init(
+        shared: FleetSharedServices,
+        handles: FleetGatewayHandleRegistry = FleetGatewayHandleRegistry(),
+        reloadWidgets: @escaping @MainActor () -> Void = { WidgetCenter.shared.reloadAllTimelines() }
+    ) {
+        self.shared = shared
+        self.handles = handles
+        self.reloadWidgets = reloadWidgets
+    }
+
+    /// Publish the current fleet. Returns true when a new snapshot was written.
+    @discardableResult
+    func publish(gateways: [FleetGateway], bots: [FleetBot], appLockEnabled: Bool, now: Date = Date()) -> Bool {
+        handles.retain(only: Set(gateways.map(\.id)))
+        let inputs = ExtensionSnapshotBuilder.inputs(
+            gateways: gateways, bots: bots, handle: handles.handle(for:), observedAt: now)
+        let candidate = ExtensionSnapshotBuilder.make(gateways: inputs, appLockEnabled: appLockEnabled, now: now)
+        if let lastPublished, Self.sameContent(lastPublished, candidate),
+           now.timeIntervalSince(lastPublished.generatedAt) < Self.refreshAfter {
+            return false
+        }
+        do {
+            try shared.snapshotStore.write(candidate)
+        } catch {
+            return false
+        }
+        lastPublished = candidate
+        reloadWidgets()
+        return true
+    }
+
+    /// Equal apart from timestamps.
+    static func sameContent(_ left: ExtensionSnapshot, _ right: ExtensionSnapshot) -> Bool {
+        func stripped(_ snapshot: ExtensionSnapshot) -> ExtensionSnapshot {
+            var copy = snapshot
+            copy.generatedAt = .distantPast
+            copy.gateways = copy.gateways.map { gateway in
+                var gateway = gateway
+                gateway.updatedAt = nil
+                return gateway
+            }
+            return copy
+        }
+        return stripped(left) == stripped(right)
     }
 }

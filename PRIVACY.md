@@ -104,6 +104,21 @@ sent to a relay, to Apple's push service, or to any other server for them.
 - **Your control.** Turning the setting off removes the delivered notifications.
   Notification history stays on this device and is removed with the app.
 
+## Widgets
+
+The Fleet status widget on the Home Screen and Lock Screen shows how many bots
+need you, how many are working, and your gateway names. The app writes that
+summary to a file on this device that only Hermes Fleet and its widget can
+read.
+
+- **Counts and names only.** No conversation text, titles, commands, bot names,
+  hostnames, or credentials. Gateways are identified by a random handle.
+- **App Lock hides names.** While App Lock is on, gateways show as "Gateway 1",
+  "Gateway 2" and so on.
+- **No network.** The widget never contacts a gateway or any server.
+- **Your control.** Remove the widget from your Home Screen or Lock Screen at
+  any time. The summary file is removed with the app.
+
 ## Retention and deletion
 
 Local cached fleet and conversation data remains on the device until it is

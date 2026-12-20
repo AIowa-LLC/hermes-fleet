@@ -16,7 +16,7 @@ expected_test_count() {
     FleetNetworking) echo 827 ;;
     FleetPersistence) echo 74 ;;
     FleetSecurity) echo 77 ;;
-    FleetClientKit) echo 55 ;;
+    FleetClientKit) echo 63 ;;
     FleetWatchKit) echo 96 ;;
     *) return 1 ;;
   esac
@@ -56,7 +56,7 @@ run_pkg() {
   swift_count=$(printf '%s\n' "$swift_summary" | sed -nE 's/.*Test run with ([0-9]+) tests?.* passed after.*/\1/p')
 
   # Exact count is intentional: the current declared XCTest inventories are
-  # 997/827/74/77/55/96 XCTest and 21 FleetCore Swift Testing cases (including
+  # 997/827/74/77/63/96 XCTest and 21 FleetCore Swift Testing cases (including
   # recovery and gateway-purge regressions). Update
   # these baselines with deliberate test additions or removals; a partial run
   # must never look green merely because its completed subset reported zero
