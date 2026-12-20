@@ -112,8 +112,27 @@ public enum LocalFileProtection {
         }
         #endif
         return Attributes(
-            backupExcluded: values?.isExcludedFromBackup,
+            backupExcluded: onDiskBackupExclusion(atPath: url.path) ?? values?.isExcludedFromBackup,
             protectionClass: protectionClass
         )
+    }
+
+    /// The extended attribute Foundation writes for `isExcludedFromBackup`.
+    static let backupExclusionAttribute = "com.apple.metadata:com_apple_backup_excludeItem"
+
+    /// Backup exclusion read straight from the file's extended attributes.
+    /// Foundation can answer `isExcludedFromBackup` from a resource-value
+    /// cache that outlives a fresh `URL` for the same path, so a read right
+    /// after a change could report the old value. The attribute itself is the
+    /// on-disk truth. Nil when the attribute can't be read (the caller falls
+    /// back to the resource value).
+    static func onDiskBackupExclusion(atPath path: String) -> Bool? {
+        #if canImport(Darwin)
+        let size = getxattr(path, backupExclusionAttribute, nil, 0, 0, 0)
+        if size >= 0 { return true }
+        return errno == ENOATTR ? false : nil
+        #else
+        return nil
+        #endif
     }
 }
