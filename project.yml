@@ -72,15 +72,16 @@ targets:
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: 3JS22HX92T
         # F3 extension kit: App Group + shared keychain group (push key only).
-        # A SINGLE switch, OFF by default in every configuration. While it is
-        # NO only Config/HermesFleet.entitlements (CarPlay voice-based
-        # conversation) is applied; FleetClientKit then falls back to the app
-        # container / app-private keychain at runtime.
-        # The maintainer flips it to YES only after registering the App Group
-        # and keychain group on the Developer portal and regenerating profiles
-        # (docs/extension-kit.md). It also drives the Info.plist key that the
+        # A SINGLE switch, ON (the maintainer turned it on for the widget and
+        # the notification extension). While YES, Config/SharedGroups.entitlements
+        # (CarPlay voice, push, App Group, keychain group) is applied; while NO
+        # only Config/HermesFleet.entitlements is, and FleetClientKit falls back
+        # to the app container / app-private keychain at runtime. Signing needs
+        # the App Group and keychain group on the Developer portal (automatic
+        # signing with -allowProvisioningUpdates can register them; see
+        # docs/extension-kit.md). It also drives the Info.plist key that the
         # runtime capability check reads, so entitlements and code agree.
-        FLEET_SHARED_GROUPS: "NO"
+        FLEET_SHARED_GROUPS: "YES"
         FLEET_APP_GROUP_ID: group.com.aiowa.hermesfleet
         FLEET_KEYCHAIN_GROUP: "$(AppIdentifierPrefix)com.aiowa.hermesfleet.shared"
         FLEET_ENTITLEMENTS_YES: Config/SharedGroups.entitlements
@@ -135,8 +136,7 @@ targets:
 
   # Notification service extension, embedded in HermesFleetApp. Links only
   # FleetCore, FleetSecurity and FleetClientKit (extension_boundary_guard.py).
-  # Its FLEET_SHARED_GROUPS must match the app's: flip both together, after the
-  # App Group, keychain group and this extension's App ID are registered
+  # Its FLEET_SHARED_GROUPS must match the app's: flip them together
   # (docs/extension-kit.md). While NO it carries no entitlements and leaves
   # the relay's generic text in place.
   HermesFleetNotificationService:
@@ -158,7 +158,7 @@ targets:
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: 3JS22HX92T
         SKIP_INSTALL: YES
-        FLEET_SHARED_GROUPS: "NO"
+        FLEET_SHARED_GROUPS: "YES"
         FLEET_APP_GROUP_ID: group.com.aiowa.hermesfleet
         FLEET_KEYCHAIN_GROUP: "$(AppIdentifierPrefix)com.aiowa.hermesfleet.shared"
         FLEET_NSE_ENTITLEMENTS_YES: Config/NotificationServiceShared.entitlements
@@ -170,7 +170,7 @@ targets:
   # and reads the app's redacted fleet snapshot; no network, no keychain.
   # Its FLEET_SHARED_GROUPS must match the app's: while NO it carries no
   # entitlements, can't see the snapshot, and asks the user to open the app
-  # (docs/extension-kit.md).
+  # (docs/extension-kit.md). It is YES, so the widget shows live counts.
   HermesFleetWidgets:
     type: app-extension
     platform: iOS
@@ -192,7 +192,7 @@ targets:
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: 3JS22HX92T
         SKIP_INSTALL: YES
-        FLEET_SHARED_GROUPS: "NO"
+        FLEET_SHARED_GROUPS: "YES"
         FLEET_APP_GROUP_ID: group.com.aiowa.hermesfleet
         FLEET_WIDGET_ENTITLEMENTS_YES: Config/WidgetsShared.entitlements
         FLEET_WIDGET_ENTITLEMENTS_NO: ""
