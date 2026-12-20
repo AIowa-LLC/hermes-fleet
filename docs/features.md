@@ -38,7 +38,9 @@ see [setup and coverage](../integrations/hermes-liveops/README.md). Since plugin
 0.3.0 the same plugin can also send end-to-end encrypted push notifications
 (approval, clarify, turn end, cron) through the content-blind relay. This is off
 by default and needs the app's device registration (a separate work item); see
-[Push notifications](../integrations/hermes-liveops/README.md#push-notifications).
+[Push notifications](../integrations/hermes-liveops/README.md#push-notifications). Settings shows
+Push only in builds that set `FLEET_PUSH_RELAY_URL` (or on an install that
+already turned it on), so builds with no relay don't offer it.
 
 ## Code blocks in assistant replies
 

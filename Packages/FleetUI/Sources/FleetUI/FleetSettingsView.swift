@@ -160,7 +160,8 @@ public struct FleetSettingsView: View {
                 InboxNotificationsSettingsSection(coordinator: environment.inboxNotifications)
             }
 
-            if let push = environment?.pushNotifications {
+            // Hidden in builds with no push relay (see `isOffered`).
+            if let push = environment?.pushNotifications, push.isOffered {
                 PushNotificationsSettingsSection(controller: push, gatewayNames: gatewayNames)
             }
 

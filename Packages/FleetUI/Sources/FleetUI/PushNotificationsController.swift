@@ -123,6 +123,20 @@ public final class PushNotificationsController {
         return defaultRelayURL
     }
 
+    /// Whether Settings shows push at all. A build with no relay built in
+    /// hides it, so users never meet a switch that can't finish setting up;
+    /// it stays for an install that already turned push on or saved a relay,
+    /// so that install can still see and turn it off.
+    public var isOffered: Bool {
+        Self.isOffered(defaultRelayURL: defaultRelayURL, relayOverrideText: relayOverrideText, isEnabled: isEnabled)
+    }
+
+    nonisolated static func isOffered(defaultRelayURL: URL?, relayOverrideText: String, isEnabled: Bool) -> Bool {
+        defaultRelayURL != nil
+            || isEnabled
+            || !relayOverrideText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     /// True when a typed override does not parse as an https URL.
     public var relayOverrideIsInvalid: Bool {
         let trimmed = relayOverrideText.trimmingCharacters(in: .whitespacesAndNewlines)

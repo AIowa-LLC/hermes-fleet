@@ -58,6 +58,22 @@ final class RefinementPhase4Tests: XCTestCase {
         XCTAssertTrue(OnboardingTrustPoints.points.last?.detail.contains("Opt-in push") == true)
     }
 
+    /// A build with no relay built in hides push from Settings, unless this
+    /// install already turned it on or saved a relay and needs a way back out.
+    func testPushIsHiddenInBuildsWithoutARelay() {
+        let relay = URL(string: "https://relay.example.test")!
+        XCTAssertFalse(PushNotificationsController.isOffered(
+            defaultRelayURL: nil, relayOverrideText: "", isEnabled: false))
+        XCTAssertFalse(PushNotificationsController.isOffered(
+            defaultRelayURL: nil, relayOverrideText: "  \n", isEnabled: false))
+        XCTAssertTrue(PushNotificationsController.isOffered(
+            defaultRelayURL: relay, relayOverrideText: "", isEnabled: false))
+        XCTAssertTrue(PushNotificationsController.isOffered(
+            defaultRelayURL: nil, relayOverrideText: "", isEnabled: true))
+        XCTAssertTrue(PushNotificationsController.isOffered(
+            defaultRelayURL: nil, relayOverrideText: "https://relay.example.test", isEnabled: false))
+    }
+
     /// "Your password goes only to this server and isn't saved": owner sign-in
     /// posts to the server's own login and keeps only the session it returns.
     func testOwnerSignInPostsToTheServerAndKeepsNoPassword() throws {
