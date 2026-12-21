@@ -1,6 +1,6 @@
 # Hermes Fleet Terms of Use
 
-_Last updated: 2026-09-19_
+_Last updated: 2026-12-21_
 
 These Terms of Use ("Terms") govern your use of the Hermes Fleet iOS app
 ("Hermes Fleet", "the app") provided by AIowa LLC ("we", "us", "our").
@@ -61,9 +61,8 @@ app in accordance with the App Store terms.
 
 ## 7. Governing law
 
-These Terms are governed by the laws of the State of <!-- GOVERNING_LAW_STATE -->_
-<!-- TODO(owner): AIowa LLC's state of formation — required before site publish -->,
-without regard to conflict-of-law rules.
+These Terms are governed by the laws of the State of Iowa, without regard to
+conflict-of-law rules.
 
 ## 8. Contact
 

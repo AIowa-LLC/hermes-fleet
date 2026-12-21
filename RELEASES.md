@@ -8,8 +8,8 @@ proven link that the retained evidence cannot establish.
 ## 0.2.0 (104) — in preparation, not yet recorded
 
 - Source: `main` at `d1c8a8b` (#245 sets the build number). Not yet uploaded at
-  the time of writing; add the upload date, delivery UUID, exported IPA hash and
-  TestFlight group here once it is.
+  the time of writing; add the upload date and TestFlight group from App Store
+  Connect once it is.
 - First build to carry #228 to #244: `/new` always opens a clean chat (#232),
   long chats open from their latest page with **Load earlier** (#231, avoids
   #238), hands-free voice (#234), one-tap voice and tool risk badges (#236),
@@ -29,9 +29,10 @@ proven link that the retained evidence cannot establish.
   reconnect probe (#222), and the refinement phases (#224 to #227: Liquid
   Glass, fleet-first home, curated themes and app icons, the first-run trust
   statement).
-- Builds 99 to 102 were distributed for testing but have no record here. The
-  distribution dates, groups, archive hashes and source SHAs for 99 to 103 need
-  to be added from the release owner's records.
+- Builds 99 to 102 were distributed for testing but have no record here. App
+  Store Connect's TestFlight build history is the source for their upload
+  dates and tester groups; copy those in from there. No archive hashes were
+  kept for these builds, so none are listed.
 
 ## 0.1.0 (19) — Hermes Fleet Dev / DEV19
 

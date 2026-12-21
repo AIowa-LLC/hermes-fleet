@@ -159,8 +159,9 @@ group instead of GitHub. Add each page to the site search index.
 ### Changelog `/changelog`
 
 - Add records for builds 99 to 103, and 104 once it is uploaded. Build 103 is
-  `testflight-0.2.0-build103` at `79a58eb` (2026-11-02). The dates, groups and
-  hashes for 99 to 102 come from the release owner's records.
+  `testflight-0.2.0-build103` at `79a58eb` (2026-11-02). Take the dates and
+  groups for 99 to 102 from App Store Connect's TestFlight build history; no
+  hashes are needed.
 - Replace "Recently merged to main" with the build 104 list in
   [`../../RELEASES.md`](../../RELEASES.md).
 - Roadmap items that are now built or partly built: #93 (widget), #127
@@ -189,17 +190,17 @@ group instead of GitHub. Add each page to the site search index.
 
 ### Terms `/terms`
 
-- Section 7 shows a blank state. Fill in the governing-law state in
-  `TERMS.md` before republishing. This is the owner's call; this change does
-  not touch the Terms text.
+- Section 7 shows a blank state. `TERMS.md` now says the State of Iowa
+  (owner's decision, 2026-12-21). Republish the page from it.
 
 ## Open decisions for the owner
 
-1. **Live Reporting download.** Publish the `fleet-liveops-v0.3.0` bundle, or
-   change the app's setup link to `fleet-liveops-v0.2.0` (which has no push
-   sender), or say that the connector includes reporting and drop the
-   download. The site and app currently disagree.
-2. **Governing-law state** for `TERMS.md` section 7.
-3. **Build 99 to 103 records**: dates, TestFlight groups and archive hashes.
+1. **Live Reporting download.** Decided: publish the `fleet-liveops-v0.3.0`
+   bundle (owner, 2026-12-21). The bundle is built from `d1c8a8b` and waits
+   for the owner to create the GitHub release; until then the app's setup link
+   has nothing to download.
+2. **Governing-law state**: decided, Iowa. Done in `TERMS.md`.
+3. **Build 99 to 103 records**: copy dates and TestFlight groups from App Store
+   Connect. No hashes.
 4. **Whether to move the site source into a repository** so docs changes can
    be reviewed like code.

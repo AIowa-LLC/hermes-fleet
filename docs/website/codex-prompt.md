@@ -40,10 +40,10 @@ Rules:
    changelog.ts as it says.
 6. Regenerate the /privacy page from the current PRIVACY.md, the same way the
    site already builds it from the repository policy.
-7. Do not change the Terms text. Section 7's state is blank on purpose until
-   I decide it.
-8. Don't add links to GitHub releases that don't exist. In particular,
-   fleet-liveops-v0.3.0 is not published.
+7. Regenerate the /terms page from the current TERMS.md. Section 7 now names
+   the State of Iowa. Don't change any other Terms wording.
+8. Don't add links to GitHub releases that don't exist. Before linking
+   fleet-liveops-v0.3.0, check that its release page and ZIP download open.
 9. Run the site's lint, type check and build. Fix anything you broke.
 10. Report: files changed, routes added, any fix from the list you couldn't
     apply and why.

@@ -249,8 +249,7 @@ with:
 
 ## 11. Open content fill-ins (needed before SITE PUBLISH, not before implementation)
 
-1. Governing law / venue line for `TERMS.md` (AIowa LLC's state of formation —
-   Tony to confirm; draft leaves a marked placeholder).
+1. Governing law line for `TERMS.md`: done, State of Iowa (Tony, 2026-12-21).
 2. Public contact email for legal/privacy requests (draft uses the support
    issue tracker as today; an email can be added when the domain has mail).
 3. Effective dates on both documents (set at publish time).
