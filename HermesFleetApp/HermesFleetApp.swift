@@ -104,6 +104,20 @@ struct HermesFleetApp: App {
                 // every gateway with the relay.
                 runtime.pushNotifications?.start(gateways: { runtime.gateways })
             }
+            .task {
+                // Approval counts reach the widgets from the inbox's own update
+                // stream, not from an `onChange` here: reading the inbox in the
+                // app's body would re-run the whole scene on every inbox write
+                // (a new approval, marking one reviewed) while a sheet is up.
+                var lastCounts: [GatewayID: Int]?
+                for await items in environment.inbox.updates() {
+                    let counts = FleetInboxPresentation.pendingCountsByGateway(items)
+                    guard counts != lastCounts else { continue }
+                    let isFirst = lastCounts == nil
+                    lastCounts = counts
+                    if !isFirst || !counts.isEmpty { publishWidgets() }
+                }
+            }
             // FOS-3: apply the persisted appearance override app-wide.
             .preferredColorScheme(appearanceController.selection.colorScheme)
             .fleetPrivacyShield(lockController: lockController)
@@ -199,20 +213,6 @@ struct HermesFleetApp: App {
         }
         .onChange(of: environment.rosterSnapshot) { _, _ in publishWidgets() }
         .onChange(of: environment.gateways) { _, _ in publishWidgets() }
-        .task {
-            // Approval counts reach the widgets from the inbox's own update
-            // stream, not from an `onChange` here: reading the inbox in the
-            // app's body would re-run the whole scene on every inbox write
-            // (a new approval, marking one reviewed) while a sheet is up.
-            var lastCounts: [GatewayID: Int]?
-            for await items in environment.inbox.updates() {
-                let counts = FleetInboxPresentation.pendingCountsByGateway(items)
-                guard counts != lastCounts else { continue }
-                let isFirst = lastCounts == nil
-                lastCounts = counts
-                if !isFirst || !counts.isEmpty { publishWidgets() }
-            }
-        }
     }
 
     /// Hand the widgets the current fleet: per-gateway counts and whether
