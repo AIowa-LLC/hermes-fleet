@@ -22,7 +22,7 @@ case "$package" in
   FleetCore) expected=1007 ;;
   FleetNetworking) expected=833 ;;
   FleetPersistence) expected=74 ;;
-  FleetSecurity) expected=83 ;;
+  FleetSecurity) expected=87 ;;
   FleetClientKit) expected=68 ;;
   FleetWatchKit) expected=96 ;;
   *) echo "unexpected package: $package" >&2; exit 65 ;;

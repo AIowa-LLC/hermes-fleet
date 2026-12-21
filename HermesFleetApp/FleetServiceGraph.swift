@@ -432,7 +432,35 @@ enum FleetServiceGraph {
         #endif
         let session = InstallReconciledKeychainSession(hasPriorInstallEvidence: hasPriorInstallEvidence())
         session.reconcile()
+        moveKeychainItemsOutOfSharedGroup(keychain: session)
         return session
+    }
+
+    /// Moves gateway credentials, tokens, pins and the other app-private
+    /// Keychain items that an earlier build saved in the shared keychain
+    /// group (where the notification extension can read them) into the app's
+    /// own group. See `KeychainPrivateGroupMigration`.
+    static func moveKeychainItemsOutOfSharedGroup(
+        keychain: any KeychainSession,
+        configuration: FleetSharedConfiguration = FleetSharedConfiguration(bundle: .main),
+        bundleIdentifier: String? = Bundle.main.bundleIdentifier
+    ) {
+        let shared = configuration.keychainAccessGroup
+        KeychainPrivateGroupMigration(keychain: keychain).runIfNeeded(
+            sharedGroup: shared,
+            privateGroup: appPrivateKeychainGroup(sharedGroup: shared, bundleIdentifier: bundleIdentifier)
+        )
+    }
+
+    /// The app's own keychain group: the team prefix of the resolved shared
+    /// group plus the app's bundle identifier, matching the first entry of
+    /// `keychain-access-groups` in Config/SharedGroups.entitlements. Nil when
+    /// either part is missing.
+    static func appPrivateKeychainGroup(sharedGroup: String?, bundleIdentifier: String?) -> String? {
+        let suffix = "." + FleetSharedConfiguration.keychainAccessGroupSuffix
+        guard let sharedGroup, sharedGroup.hasSuffix(suffix), sharedGroup.count > suffix.count,
+              let bundleIdentifier, !bundleIdentifier.isEmpty else { return nil }
+        return String(sharedGroup.dropLast(suffix.count)) + "." + bundleIdentifier
     }
 
     /// Approval-gate biometrics. The gate must be REAL on any device build

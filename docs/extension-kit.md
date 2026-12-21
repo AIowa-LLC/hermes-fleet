@@ -133,6 +133,13 @@ Do not commit provisioning profiles, signing identities, or team identifiers.
   excluded from backup and device migration and is not synced.
 - **Gateway credentials, tokens, TLS pins**: unchanged, app-private,
   `WhenUnlockedThisDeviceOnly`, no access group. Unit tests assert this.
+  Because they name no group, they land in the first group of the app's
+  `keychain-access-groups`, so `Config/SharedGroups.entitlements` lists the
+  app's own group (`$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)`) before
+  the shared one. Build 104 listed only the shared group, so items saved by
+  that build sit where the notification extension can read them;
+  `KeychainPrivateGroupMigration` moves them into the app's own group once,
+  at launch, copying before it deletes.
 - **`relay_key_id`**: a per-gateway secret shared only with that gateway. Keep it
   in app-private storage, never in the snapshot or the shared group.
 - **Transcript cache**: unchanged (`NSFileProtectionComplete`, app-private).
