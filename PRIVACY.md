@@ -39,6 +39,14 @@ retention rules.
   never uploads them. They are shared only if you choose to copy or share the
   "Report a Problem" text yourself; that report removes credentials and
   gateway addresses first.
+- Terminal (SSH) sign-in uses a key that Hermes Fleet creates on the device.
+  The private key is kept in the iOS Keychain for this device only, is not
+  synced or backed up, and is never shown or sent anywhere; only its public
+  line is shown so you can add it to a server yourself. Fingerprints of
+  servers you trust are kept in the Keychain, and the host, port and user name
+  you enter are kept in the app's own settings. Terminal input and output go
+  only to the server you connect to and are never stored or logged. Servers
+  cannot read or change your clipboard through the terminal.
 - Attachments and message content are sent to the gateway selected by the user
   when the user explicitly submits them. Hermes Fleet does not sell this data
   or use it for advertising.

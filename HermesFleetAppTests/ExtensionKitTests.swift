@@ -5,9 +5,10 @@ import FleetClientKit
 import FleetUI
 @testable import HermesFleetApp
 
-/// F3 extension kit, app side: the shared-group capability is OFF by default so
-/// the existing Release/distribution signing path is unchanged, and the snapshot
-/// writer composes correctly over the resolved container.
+/// F3 extension kit, app side: the shared-group capability is ON for the app,
+/// the notification service and the widget together, behind one gated
+/// entitlements file per target, and the snapshot writer composes correctly
+/// over the resolved container.
 final class ExtensionKitTests: XCTestCase {
     private var repoRoot: URL {
         URL(fileURLWithPath: #filePath)
@@ -18,17 +19,19 @@ final class ExtensionKitTests: XCTestCase {
         try String(contentsOf: repoRoot.appendingPathComponent("project.yml"), encoding: .utf8)
     }
 
-    // MARK: default-off release safety
+    // MARK: switch and entitlements
 
-    func testSharedGroupsSwitchIsOffByDefaultAndGatesTheEntitlementsFile() throws {
+    func testSharedGroupsSwitchIsOnAndGatesTheEntitlementsFile() throws {
         let yml = try projectYML()
-        XCTAssertTrue(yml.contains("FLEET_SHARED_GROUPS: \"NO\""), "the switch must default to NO")
+        let appTarget = try XCTUnwrap(yml.components(separatedBy: "  HermesFleetApp:\n").dropFirst().first?
+            .components(separatedBy: "  HermesFleetAppTests:\n").first)
+        XCTAssertTrue(appTarget.contains("FLEET_SHARED_GROUPS: \"YES\""), "the app's switch is on")
+        XCTAssertTrue(yml.contains("FLEET_ENTITLEMENTS_YES: Config/SharedGroups.entitlements"),
+                      "switch on = the shared-groups entitlements file")
         XCTAssertTrue(yml.contains("FLEET_ENTITLEMENTS_NO: Config/HermesFleet.entitlements"),
                       "switch off = only the production (CarPlay) entitlements file")
         XCTAssertTrue(yml.contains("CODE_SIGN_ENTITLEMENTS: \"$(FLEET_ENTITLEMENTS_$(FLEET_SHARED_GROUPS))\""))
         // The production capability switch is separate from the Dev identity.
-        let appTarget = try XCTUnwrap(yml.components(separatedBy: "  HermesFleetApp:\n").dropFirst().first?
-            .components(separatedBy: "  HermesFleetAppTests:\n").first)
         let applied = appTarget.components(separatedBy: "CODE_SIGN_ENTITLEMENTS").count - 1
         XCTAssertEqual(applied, 1, "CODE_SIGN_ENTITLEMENTS is set in exactly one, switch-gated place")
         XCTAssertFalse(yml.contains("entitlements:\n"), "no unconditional XcodeGen entitlements: block")
@@ -81,11 +84,18 @@ final class ExtensionKitTests: XCTestCase {
                        FleetSharedConfiguration.proposedAppGroupIdentifier)
     }
 
-    func testDefaultBuildFallsBackToTheAppContainerAndAppPrivateKeychain() throws {
-        // Only meaningful for the default (switch off) build, which CI uses.
-        try XCTSkipIf(FleetSharedConfiguration(bundle: .main).sharedGroupsEnabled,
-                      "built with FLEET_SHARED_GROUPS=YES")
-        let services = FleetSharedServices.live()
+    func testBuiltAppHasSharedGroupsOn() throws {
+        XCTAssertTrue(FleetSharedConfiguration(bundle: .main).sharedGroupsEnabled,
+                      "the app is built with FLEET_SHARED_GROUPS=YES")
+    }
+
+    func testSwitchOffFallsBackToTheAppContainerAndAppPrivateKeychain() throws {
+        // The fallback path, independent of how this build was made.
+        let off = FleetSharedConfiguration(infoDictionary: [
+            FleetSharedConfiguration.enabledInfoKey: "NO",
+            FleetSharedConfiguration.keychainGroupInfoKey: "SYNTHETIC1.com.aiowa.hermesfleet.shared",
+        ])
+        let services = FleetSharedServices.make(configuration: off)
         XCTAssertFalse(services.configuration.sharedGroupsEnabled)
         XCTAssertEqual(services.container.backing, .appContainerFallback)
         XCTAssertNil(services.configuration.keychainAccessGroup)
@@ -158,19 +168,20 @@ final class ExtensionKitTests: XCTestCase {
 
     // MARK: push
 
-    /// The notification service extension has its own switch, also NO by
-    /// default, gating its own shared-groups entitlements file.
-    func testNotificationServiceSwitchIsOffByDefaultAndGatesItsEntitlements() throws {
+    /// The notification service extension has its own switch, on with the
+    /// app's, gating its own shared-groups entitlements file.
+    func testNotificationServiceSwitchIsOnAndGatesItsEntitlements() throws {
         let yml = try projectYML()
         let target = try XCTUnwrap(yml.components(separatedBy: "  HermesFleetNotificationService:\n")
             .dropFirst().first?.components(separatedBy: "\n\n").first)
         XCTAssertTrue(target.contains("type: app-extension"))
-        XCTAssertTrue(target.contains("FLEET_SHARED_GROUPS: \"NO\""), "the extension switch must default to NO")
+        XCTAssertTrue(target.contains("FLEET_SHARED_GROUPS: \"YES\""), "the extension switch is on with the app's")
         XCTAssertTrue(target.contains("FLEET_NSE_ENTITLEMENTS_YES: Config/NotificationServiceShared.entitlements"))
         XCTAssertTrue(target.contains("FLEET_NSE_ENTITLEMENTS_NO: \"\""), "switch off = no entitlements")
         XCTAssertTrue(target.contains("CODE_SIGN_ENTITLEMENTS: \"$(FLEET_NSE_ENTITLEMENTS_$(FLEET_SHARED_GROUPS))\""))
-        XCTAssertEqual(yml.components(separatedBy: "FLEET_SHARED_GROUPS: \"NO\"").count - 1, 3,
-                       "the app, notification service and widget switches are all NO")
+        XCTAssertEqual(yml.components(separatedBy: "FLEET_SHARED_GROUPS: \"YES\"").count - 1, 3,
+                       "the app, notification service and widget switches are all YES")
+        XCTAssertFalse(yml.contains("FLEET_SHARED_GROUPS: \"NO\""), "no target is left behind")
     }
 
     func testNotificationServiceEntitlementsHoldOnlyGroupVariables() throws {
@@ -223,14 +234,15 @@ final class ExtensionKitTests: XCTestCase {
 
     // MARK: widgets
 
-    /// The widget extension has its own switch, NO by default, gating an
+    /// The widget extension has its own switch, on with the app's, gating an
     /// entitlements file that holds only the App Group.
-    func testWidgetSwitchIsOffByDefaultAndGatesOnlyTheAppGroup() throws {
+    func testWidgetSwitchIsOnAndGatesOnlyTheAppGroup() throws {
         let yml = try projectYML()
         let target = try XCTUnwrap(yml.components(separatedBy: "  HermesFleetWidgets:\n")
             .dropFirst().first?.components(separatedBy: "\n\n").first)
         XCTAssertTrue(target.contains("type: app-extension"))
-        XCTAssertTrue(target.contains("FLEET_SHARED_GROUPS: \"NO\""))
+        XCTAssertTrue(target.contains("FLEET_SHARED_GROUPS: \"YES\""))
+        XCTAssertTrue(target.contains("FLEET_WIDGET_ENTITLEMENTS_YES: Config/WidgetsShared.entitlements"))
         XCTAssertTrue(target.contains("FLEET_WIDGET_ENTITLEMENTS_NO: \"\""), "switch off = no entitlements")
         XCTAssertTrue(target.contains("CODE_SIGN_ENTITLEMENTS: \"$(FLEET_WIDGET_ENTITLEMENTS_$(FLEET_SHARED_GROUPS))\""))
 

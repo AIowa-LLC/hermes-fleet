@@ -1328,12 +1328,15 @@ public actor GatewayWebSocketTransport: HermesTransport {
         guard !wasTerminal else {
             lastDisconnectReason = reason
             readyContinuation.finish()
-            await session?.close(code: 1000, reason: nil)
+            // Detach before the close suspends: a reconnect can run while
+            // this teardown waits, and must keep its new session.
+            let closing = session
             session = nil
             replayHoldActive = false
             replayHoldBuffer.removeAll()
             replayHoldBytes = 0
             replayHoldOverflowSessions.removeAll()
+            await closing?.close(code: 1000, reason: nil)
             _ = error
             return
         }
@@ -1355,10 +1358,15 @@ public actor GatewayWebSocketTransport: HermesTransport {
         // the closing connection must fail fast); the event channel is NOT
         // finished so a reconnecting client keeps its live subscription.
         readyContinuation.finish()
-        await session?.close(code: 1000, reason: nil)
+        // Detach before the close suspends (actor reentrancy): connect() can
+        // run while this teardown waits on the old socket, and clearing
+        // `session` afterwards would orphan the new connection, so its first
+        // request failed with "request with no session".
+        let closing = session
         session = nil
         replayHoldActive = false
         replayHoldBuffer.removeAll()
+        await closing?.close(code: 1000, reason: nil)
         _ = error // recorded; P1 surfaces via state only
     }
 

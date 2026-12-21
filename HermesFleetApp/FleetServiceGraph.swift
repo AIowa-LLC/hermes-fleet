@@ -331,7 +331,16 @@ enum FleetServiceGraph {
             },
             nativeOAuthSignOut: { gatewayID in
                 try await KeychainOAuthTokenStore().deleteTokenPair(for: gatewayID)
-            }
+            },
+            // Terminal: SSH with this iPhone's own key. The key and the
+            // remembered server fingerprints live in the Keychain (this
+            // device only); host, port and user name are app preferences.
+            terminal: FleetTerminalServices(
+                connector: NIOSSHTerminalConnector(),
+                identity: KeychainTerminalIdentityStore(),
+                knownHosts: KeychainTerminalKnownHostStore(),
+                hostSettings: TerminalHostSettingsStore()
+            )
         )
         environment.pushNotifications = makePushNotifications(
             credentialStore: credentialStore, pinStore: pinStore, notifier: localNotifier,

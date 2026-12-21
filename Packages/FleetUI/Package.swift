@@ -27,13 +27,19 @@ let package = Package(
         // (99c431b), so no new code enters the build and the resolved graph is
         // unchanged. Declared directly only because SwiftPM does not expose a
         // transitive product to FleetUI.
-        .package(url: "https://github.com/appstefan/highlightswift", revision: "99c431b38a1444a5fd6a4978307fbbefe3a7af53")
+        .package(url: "https://github.com/appstefan/highlightswift", revision: "99c431b38a1444a5fd6a4978307fbbefe3a7af53"),
+        // Terminal: SwiftTerm (MIT) draws the VT100/xterm screen. Pinned to
+        // the v1.18.0 tag commit because later tags add a build-tool plugin,
+        // which CI would have to stop validating. FleetUI only feeds it bytes
+        // and forwards keystrokes; the SSH transport lives in FleetNetworking.
+        .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", revision: "7691f85b222a67a66b58499e1b2647443cf0dda7")
     ],
     targets: [
         .target(name: "FleetUI", dependencies: [
             "FleetCore",
             .product(name: "SwiftStreamingMarkdown", package: "SwiftStreamingMarkdown"),
             .product(name: "HighlightSwift", package: "highlightswift"),
+            .product(name: "SwiftTerm", package: "SwiftTerm"),
             // FleetSecurity and FleetPersistence are declared now to pin the
             // intended dependency direction; M0 does not yet consume them.
             //

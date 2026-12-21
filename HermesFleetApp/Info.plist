@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<!-- F3: runtime capability check for the App Group / shared keychain group
-	     (FleetSharedConfiguration). FLEET_SHARED_GROUPS is NO by default; see
+	     (FleetSharedConfiguration). FLEET_SHARED_GROUPS is YES (on); see
 	     project.yml and docs/extension-kit.md. -->
 	<key>FleetSharedGroupsEnabled</key>
 	<string>$(FLEET_SHARED_GROUPS)</string>

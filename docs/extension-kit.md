@@ -37,7 +37,7 @@ the write when nothing the widget shows has changed (rewriting at most every
 handles from `FleetGatewayHandleRegistry` (app-private defaults); a gateway id
 never reaches the snapshot.
 
-The widget has its own `FLEET_SHARED_GROUPS` switch, default `NO`, gating
+The widget has its own `FLEET_SHARED_GROUPS` switch, now `YES` with the app's, gating
 `Config/WidgetsShared.entitlements` (App Group only, no keychain group). With
 the switch off the widget can't see the app's snapshot and asks the user to
 open the app.
@@ -59,9 +59,9 @@ Otherwise it leaves the generic alert as delivered. It never makes network
 calls. A withdrawal arrives as a background push that the app handles by
 removing the delivered notification with that collapse id.
 
-The extension has its own `FLEET_SHARED_GROUPS` setting, also default `NO`, so
-its entitlements apply only after its App ID has the group capabilities. With
-either switch off, push still works with the generic text.
+The extension has its own `FLEET_SHARED_GROUPS` setting, now `YES` with the
+app's; its App ID needs the group capabilities for signing. With either switch
+off, push still works with the generic text.
 
 ## Dependency rule
 
@@ -73,15 +73,18 @@ FleetPersistence, SwiftUI, UIKit, or SwiftData. Enforced by
 run from `scripts/c1_static.sh`), by `FleetClientKit`'s own `KitBoundaryTests`,
 and by `ModuleBoundaryTests`.
 
-## Capability switch (default off)
+## Capability switch (on)
 
-Enabling an App Group or keychain access group on the shipping app needs matching
-capabilities on the Apple Developer portal and new provisioning profiles. Until a
-maintainer does that, the entitlements must not be applied, or the signed
-Release path breaks.
+The maintainer turned the switch on for the app, the notification service and
+the widget. Applying an App Group or keychain access group on the shipping app
+needs matching capabilities on the Apple Developer portal and new provisioning
+profiles; without them the signed Release path breaks. Automatic signing with
+`-allowProvisioningUpdates` can register them on the next archive (see the steps
+below), and turning the switch back to `NO` in all three targets restores the
+CarPlay-and-push-only entitlements.
 
-One build setting controls this, `FLEET_SHARED_GROUPS` in `project.yml`, default
-`NO` in every configuration:
+One build setting controls this, `FLEET_SHARED_GROUPS` in `project.yml`, `YES` in
+every configuration and set alike on all three targets:
 
 - `CODE_SIGN_ENTITLEMENTS` resolves to `Config/SharedGroups.entitlements` only when
   the switch is `YES`; otherwise it is empty and no entitlements are applied.
