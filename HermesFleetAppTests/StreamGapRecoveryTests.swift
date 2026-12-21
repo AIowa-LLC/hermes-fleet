@@ -24,6 +24,8 @@ final class StreamGapRecoveryTests: XCTestCase {
         private let lock = NSLock()
         private var _historyFetches = 0
         private var _failHistory = false
+        private var _replay: [ConversationEvent] = []
+        private var _replayRequests: [Int] = []
         let gapStream: AsyncStream<EventGap>
         let gapContinuation: AsyncStream<EventGap>.Continuation
 
@@ -33,6 +35,13 @@ final class StreamGapRecoveryTests: XCTestCase {
         }
 
         var historyFetches: Int { lock.withLock { _historyFetches } }
+        /// What `session.events.since` returns (the ring's contents).
+        var replayRing: [ConversationEvent] {
+            get { lock.withLock { _replay } }
+            set { lock.withLock { _replay = newValue } }
+        }
+        var replayRequests: [Int] { lock.withLock { _replayRequests } }
+
         var failHistory: Bool {
             get { lock.withLock { _failHistory } }
             set { lock.withLock { _failHistory = newValue } }
@@ -59,7 +68,12 @@ final class StreamGapRecoveryTests: XCTestCase {
         }
         func submitPrompt(sessionID: String, text: String) async throws -> PromptSubmission { PromptSubmission(status: "streaming") }
         func interrupt(sessionID: String) async throws -> InterruptResult { InterruptResult(status: "ok") }
-        func resumeEvents(since lastEventID: Int, sessionID: String) async throws -> [ConversationEvent] { [] }
+        func resumeEvents(since lastEventID: Int, sessionID: String) async throws -> [ConversationEvent] {
+            lock.withLock {
+                _replayRequests.append(lastEventID)
+                return _replay.filter { ($0.seq ?? 0) > lastEventID }
+            }
+        }
         let eventStream: AsyncStream<ConversationEvent>
         let eventContinuation: AsyncStream<ConversationEvent>.Continuation
         var events: AsyncStream<ConversationEvent> { eventStream }
@@ -193,7 +207,9 @@ final class StreamGapRecoveryTests: XCTestCase {
         session.eventContinuation.yield(.messageDelta(sessionID: "s1", text: "B", rendered: nil, seq: 5))
         let rendered = await waitUntil { model.transcript.contains { $0.text.contains("B") } }
         XCTAssertTrue(rendered, "the live tail must keep rendering, not drop against a stale cursor")
-        XCTAssertTrue(model.historyMayBeIncomplete, "the hole is visible as an incomplete transcript")
+        // The ring had nothing for 2-4, so the hole cannot be shown harmless.
+        let flagged = await waitUntil { model.historyMayBeIncomplete }
+        XCTAssertTrue(flagged, "the hole is visible as an incomplete transcript")
         session.eventContinuation.yield(.messageDelta(sessionID: "s1", text: "C", rendered: nil, seq: 6))
         let tail = await waitUntil { model.transcript.contains { $0.text.contains("C") } }
         XCTAssertTrue(tail, "subsequent events stay contiguous after the hole")
@@ -206,5 +222,61 @@ final class StreamGapRecoveryTests: XCTestCase {
         session.gapContinuation.yield(EventGap(sessionID: "s1", reason: .subscriberOverflow))
         let done = await waitUntil { session.historyFetches >= baseline + 2 && !model.historyMayBeIncomplete }
         XCTAssertTrue(done, "after the last gap's own refetch the flag clears")
+    }
+
+    // MARK: Build 104 bug 5 — skipped numbers that were never this chat's
+
+    private func exhaustGovernor(_ model: ConversationViewModel, clock: FakeClock) {
+        var governor = model.gapGovernor
+        for offset in [100.0, 70, 40, 10] { _ = governor.request(at: clock.now - offset) }
+        model.gapGovernor = governor
+    }
+
+    func testHoleSpentOnAnotherSessionsFramesRaisesNoNotice() async throws {
+        let clock = FakeClock()
+        let (session, model) = try await makeFixture(clock: clock)
+        exhaustGovernor(model, clock: clock)
+        let baseline = session.historyFetches
+        session.replayRing = [
+            .messageDelta(sessionID: "desktop", text: "x", rendered: nil, seq: 2),
+            .messageDelta(sessionID: "desktop", text: "y", rendered: nil, seq: 3),
+            .unknown(sessionID: "s1", rawType: "desktop.only", seq: 4),
+        ]
+        session.eventContinuation.yield(.messageDelta(sessionID: "s1", text: "A", rendered: nil, seq: 1))
+        _ = await waitUntil { model.transcript.contains { $0.text.contains("A") } }
+        session.eventContinuation.yield(.messageDelta(sessionID: "s1", text: "B", rendered: nil, seq: 5))
+        let checked = await waitUntil { session.replayRequests.contains(1) }
+        XCTAssertTrue(checked, "the hole is checked against the replay ring from the last applied number")
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertTrue(model.transcript.contains { $0.text.contains("B") })
+        XCTAssertFalse(model.historyMayBeIncomplete, "nothing for this chat was missed")
+        XCTAssertNil(model.integrityNotice)
+        XCTAssertEqual(session.historyFetches, baseline, "no history refetch for a harmless hole")
+    }
+
+    func testHoleHoldingThisChatsUpdateStillFlagsAndRefetches() async throws {
+        let clock = FakeClock()
+        let (session, model) = try await makeFixture(clock: clock)
+        exhaustGovernor(model, clock: clock)
+        session.replayRing = [
+            .messageDelta(sessionID: "desktop", text: "x", rendered: nil, seq: 2),
+            .messageDelta(sessionID: "s1", text: "lost", rendered: nil, seq: 3),
+        ]
+        session.eventContinuation.yield(.messageDelta(sessionID: "s1", text: "A", rendered: nil, seq: 1))
+        _ = await waitUntil { model.transcript.contains { $0.text.contains("A") } }
+        session.eventContinuation.yield(.messageDelta(sessionID: "s1", text: "B", rendered: nil, seq: 4))
+        let flagged = await waitUntil { model.historyMayBeIncomplete }
+        XCTAssertTrue(flagged, "a missed update for this chat keeps the honest notice")
+        XCTAssertNotNil(model.integrityNotice)
+    }
+
+    func testHoleVerdictNeedsEveryNumberAccountedFor() {
+        let other = ConversationEvent.messageDelta(sessionID: "other", text: "x", rendered: nil, seq: 2)
+        let own = ConversationEvent.messageDelta(sessionID: "s1", text: "y", rendered: nil, seq: 3)
+        XCTAssertEqual(ConversationViewModel.classifyHoles([2...2], replayed: [other], openedSessionID: "s1"), .benign)
+        XCTAssertEqual(ConversationViewModel.classifyHoles([2...3], replayed: [other], openedSessionID: "s1"), .unknown)
+        XCTAssertEqual(ConversationViewModel.classifyHoles([2...3], replayed: [other, own], openedSessionID: "s1"),
+                       .missedThisChat)
+        XCTAssertEqual(ConversationViewModel.classifyHoles([2...2], replayed: [], openedSessionID: "s1"), .unknown)
     }
 }

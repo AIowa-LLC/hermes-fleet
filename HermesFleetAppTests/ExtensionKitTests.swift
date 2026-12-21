@@ -69,7 +69,9 @@ final class ExtensionKitTests: XCTestCase {
         XCTAssertEqual(plist["com.apple.developer.carplay-voice-based-conversation"] as? Bool, true,
                        "switching shared groups on must keep CarPlay voice")
         XCTAssertEqual(plist["com.apple.security.application-groups"] as? [String], ["$(FLEET_APP_GROUP_ID)"])
-        XCTAssertEqual(plist["keychain-access-groups"] as? [String], ["$(FLEET_KEYCHAIN_GROUP)"])
+        XCTAssertEqual(plist["keychain-access-groups"] as? [String],
+                       ["$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)", "$(FLEET_KEYCHAIN_GROUP)"],
+                       "the app's own group must come first, or new gateway sign-ins default into the shared group")
         XCTAssertTrue(try projectYML().contains("FLEET_KEYCHAIN_GROUP: \"$(AppIdentifierPrefix)"),
                       "keychain group uses the build-variable prefix, never a literal team id")
     }
@@ -269,19 +271,29 @@ final class ExtensionKitTests: XCTestCase {
         let gateways = [FleetGateway(id: id, displayName: "Synthetic Box")]
         let working = [FleetBot(route: Route(gatewayID: id, profileSlug: ProfileSlug(rawValue: "default")),
                                 displayName: "Default", activity: .working)]
+        func roster(_ bots: [FleetBot]) -> FleetRosterSnapshot {
+            FleetRosterSnapshot(roster: FleetRoster(gateways: gateways, bots: bots),
+                                gatewayOutcomes: [id: .loaded(profileCount: bots.count)])
+        }
         let now = Date(timeIntervalSince1970: 1_800_000_000)
 
-        XCTAssertTrue(publisher.publish(gateways: gateways, bots: working, appLockEnabled: false, now: now))
-        XCTAssertFalse(publisher.publish(gateways: gateways, bots: working, appLockEnabled: false,
+        XCTAssertTrue(publisher.publish(gateways: gateways, roster: roster(working), appLockEnabled: false, now: now))
+        XCTAssertFalse(publisher.publish(gateways: gateways, roster: roster(working), appLockEnabled: false,
                                          now: now.addingTimeInterval(60)), "nothing changed")
-        XCTAssertTrue(publisher.publish(gateways: gateways, bots: [], appLockEnabled: false,
+        XCTAssertTrue(publisher.publish(gateways: gateways, roster: roster([]), appLockEnabled: false,
                                         now: now.addingTimeInterval(120)))
-        XCTAssertTrue(publisher.publish(gateways: gateways, bots: [], appLockEnabled: true,
-                                        now: now.addingTimeInterval(180)), "App Lock hides names")
-        XCTAssertEqual(reloads, 3)
+        XCTAssertTrue(publisher.publish(gateways: gateways, roster: roster([]), pendingApprovals: [id: 1],
+                                        appLockEnabled: false, now: now.addingTimeInterval(150)),
+                      "a new approval in the Inbox reaches the widget")
+        XCTAssertTrue(publisher.publish(gateways: gateways, roster: roster([]), pendingApprovals: [id: 1],
+                                        appLockEnabled: true, now: now.addingTimeInterval(180)), "App Lock hides names")
+        XCTAssertEqual(reloads, 4)
 
         let snapshot = try XCTUnwrap(try services.snapshotStore.read())
         XCTAssertEqual(snapshot.gateways.first?.displayLabel, "Gateway 1")
+        XCTAssertEqual(snapshot.gateways.first?.reachability, .online,
+                       "a gateway that answered reads online even with no bots working")
+        XCTAssertEqual(snapshot.gateways.first?.needsAttentionCount, 1)
         let raw = String(decoding: try Data(contentsOf: services.snapshotStore.fileURL), as: UTF8.self)
         XCTAssertFalse(raw.contains("synthetic-box"), "the gateway id never reaches the widget")
     }
@@ -295,5 +307,28 @@ final class ExtensionKitTests: XCTestCase {
         XCTAssertEqual(registry.handle(for: box), first)
         registry.retain(only: [])
         XCTAssertNotEqual(registry.handle(for: box), first, "a removed gateway gets a fresh handle")
+    }
+
+    @MainActor
+    func testAppPrivateKeychainGroupSharesTheTeamPrefixAndNeverTheSharedGroup() {
+        let shared = "SYNTHETIC1." + FleetSharedConfiguration.keychainAccessGroupSuffix
+        XCTAssertEqual(
+            FleetServiceGraph.appPrivateKeychainGroup(sharedGroup: shared, bundleIdentifier: "com.aiowa.hermesfleet"),
+            "SYNTHETIC1.com.aiowa.hermesfleet")
+        XCTAssertNil(FleetServiceGraph.appPrivateKeychainGroup(sharedGroup: nil, bundleIdentifier: "com.aiowa.hermesfleet"))
+        XCTAssertNil(FleetServiceGraph.appPrivateKeychainGroup(sharedGroup: shared, bundleIdentifier: nil))
+        XCTAssertNil(FleetServiceGraph.appPrivateKeychainGroup(
+            sharedGroup: "." + FleetSharedConfiguration.keychainAccessGroupSuffix, bundleIdentifier: "com.aiowa.hermesfleet"))
+        XCTAssertNil(FleetServiceGraph.appPrivateKeychainGroup(sharedGroup: "unrelated", bundleIdentifier: "com.aiowa.hermesfleet"))
+    }
+
+    func testLaunchMovesPrivateKeychainItemsBeforeAnyStoreIsBuilt() throws {
+        let source = try String(
+            contentsOf: repoRoot.appendingPathComponent("HermesFleetApp/FleetServiceGraph.swift"), encoding: .utf8)
+        let reconcile = try XCTUnwrap(source.range(of: "session.reconcile()"))
+        let move = try XCTUnwrap(source.range(of: "moveKeychainItemsOutOfSharedGroup(keychain: session)"))
+        XCTAssertLessThan(reconcile.lowerBound, move.lowerBound)
+        XCTAssertTrue(source[move.upperBound...].hasPrefix("\n        return session"),
+                      "the move must finish before the session reaches any store")
     }
 }

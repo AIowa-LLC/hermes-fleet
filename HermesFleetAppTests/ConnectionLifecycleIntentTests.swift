@@ -1271,4 +1271,70 @@ final class ConnectionLifecycleIntentTests: XCTestCase {
             source.contains("connectionIntentDefaults: UserDefaults.standard"),
             "production composition must provide the durable non-secret intent store")
     }
+
+    // MARK: Build 104 — no "Disconnected" flash when the app is reopened
+
+    /// Leaving the app tears the transport down, but a gateway the user keeps
+    /// connected reads as connecting (not "Disconnected") until the foreground
+    /// restore settles. The transport truth in `connectionStates` is unchanged.
+    func testReopeningTheAppShowsConnectingInsteadOfDisconnected() async {
+        let id = GatewayID(rawValue: "workstation")
+        let connection = RecoveringConnection(gatewayID: id, scripted: [.success, .success])
+        let environment = await makeRecoveryEnvironment(
+            id: id, connection: connection,
+            timing: ConnectionRecoveryTiming(
+                watchInterval: 0.01, baseDelay: 0.02, maxDelay: 0.02, maxAttempts: 2))
+        await environment.connect(to: id)
+        XCTAssertEqual(environment.displayedConnectionState(for: id), .connected)
+
+        await environment.suspendForBackground()
+        XCTAssertEqual(environment.connectionStates[id], .disconnected, "transport truth is unchanged")
+        XCTAssertEqual(environment.displayedConnectionState(for: id), .connecting,
+                       "screens say connecting while the app is away, so reopening never flashes Disconnected")
+        XCTAssertTrue(environment.resumingGateways.contains(id))
+
+        environment.setForegroundRecoveryAllowed(true)
+        await environment.resumeAfterForeground()
+        XCTAssertEqual(environment.connectionStates[id], .connected)
+        XCTAssertEqual(environment.displayedConnectionState(for: id), .connected)
+        XCTAssertFalse(environment.resumingGateways.contains(id), "the restore settled")
+    }
+
+    /// A gateway the user disconnected on purpose still says Disconnected.
+    func testExplicitDisconnectStillReadsDisconnected() async {
+        let id = GatewayID(rawValue: "workstation")
+        let connection = RecoveringConnection(gatewayID: id, scripted: [.success])
+        let environment = await makeRecoveryEnvironment(
+            id: id, connection: connection,
+            timing: ConnectionRecoveryTiming(
+                watchInterval: 0.01, baseDelay: 0.02, maxDelay: 0.02, maxAttempts: 2))
+        await environment.connect(to: id)
+        await environment.suspendForBackground()
+        await environment.disconnect(from: id)
+
+        XCTAssertEqual(environment.displayedConnectionState(for: id), .disconnected)
+        XCTAssertFalse(environment.resumingGateways.contains(id))
+    }
+
+    /// A restore that fails shows the failure, not an endless "Connecting".
+    func testFailedRestoreShowsTheRealState() async {
+        let id = GatewayID(rawValue: "workstation")
+        let connection = RecoveringConnection(gatewayID: id, scripted: [
+            .success,
+            .failure(.unreachable, .abnormalClosure),
+        ])
+        let environment = await makeRecoveryEnvironment(
+            id: id, connection: connection,
+            timing: ConnectionRecoveryTiming(
+                watchInterval: 5, baseDelay: 5, maxDelay: 5, maxAttempts: 1))
+        await environment.connect(to: id)
+        await environment.suspendForBackground()
+
+        environment.setForegroundRecoveryAllowed(true)
+        await environment.resumeAfterForeground()
+        XCTAssertFalse(environment.resumingGateways.contains(id), "the restore settled")
+        XCTAssertEqual(environment.displayedConnectionState(for: id), environment.connectionStates[id],
+                       "after the restore, screens show the transport truth")
+        XCTAssertNotEqual(environment.displayedConnectionState(for: id), .connected)
+    }
 }

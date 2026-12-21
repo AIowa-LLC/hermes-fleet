@@ -191,7 +191,7 @@ public struct GatewaysView: View {
                 Text(gateway.endpoint.map(Redaction.redactedURL) ?? "Endpoint not configured")
                     .font(.footnote).textSelection(.enabled)
                 LabeledContent("Phone connection", value: GatewayConnectionCopy.label(
-                    environment.connectionStates[gateway.id] ?? .idle,
+                    environment.displayedConnectionState(for: gateway.id) ?? .idle,
                     localCredentialProblem: environment.localCredentialFailures.contains(gateway.id)))
             }
             Section {
@@ -465,7 +465,7 @@ private struct GatewayRowView: View {
     }
 
     var body: some View {
-        let state = environment.connectionStates[gateway.id] ?? .idle
+        let state = environment.displayedConnectionState(for: gateway.id) ?? .idle
         // At large Dynamic Type the full row (icon + text + text badge + menu)
         // can exceed the row width. ViewThatFits picks the first fitting
         // variant — the full row normally, and a compact row (no text badge,

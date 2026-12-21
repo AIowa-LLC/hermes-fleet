@@ -59,7 +59,7 @@ public struct FleetDashboardView: View {
     private var rosterLoaded: Bool { environment.rosterSnapshot != nil }
 
     private var connectedCount: Int {
-        environment.gateways.filter { environment.connectionStates[$0.id] == .connected }.count
+        environment.gateways.filter { environment.displayedConnectionState(for: $0.id) == .connected }.count
     }
 
     /// Union inventory (SPEC §7 Known Bots): live successful roster PLUS
@@ -201,7 +201,7 @@ public struct FleetDashboardView: View {
     /// (failed or dropped). Idle/connecting/not-yet-checked are not "offline".
     private var offlineGateways: [FleetGateway] {
         environment.gateways.filter { gateway in
-            switch environment.connectionStates[gateway.id] {
+            switch environment.displayedConnectionState(for: gateway.id) {
             case .failed, .disconnected: return true
             default: break
             }
@@ -1001,9 +1001,9 @@ public struct FleetDashboardView: View {
     private func gatewayIsException(_ gateway: FleetGateway) -> Bool {
         if let outcome = environment.rosterSnapshot?.outcome(for: gateway.id) {
             if case .failed = outcome { return true }
-            if case .loaded = outcome { return environment.connectionStates[gateway.id] != .connected }
+            if case .loaded = outcome { return environment.displayedConnectionState(for: gateway.id) != .connected }
         }
-        return environment.connectionStates[gateway.id] != .connected
+        return environment.displayedConnectionState(for: gateway.id) != .connected
     }
 
     private var gatewaysSection: some View {
@@ -1100,7 +1100,7 @@ public struct FleetDashboardView: View {
             default: .neutral
             }
         }
-        switch environment.connectionStates[gateway.id] {
+        switch environment.displayedConnectionState(for: gateway.id) {
         case .connected: return .connected
         case .connecting: return .connecting
         case .failed(let status): return tone(for: status)
@@ -1114,7 +1114,7 @@ public struct FleetDashboardView: View {
 
     /// Connection state label — classified truth, never a guess.
     private func gatewayStateLabel(_ gateway: FleetGateway) -> String {
-        switch environment.connectionStates[gateway.id] {
+        switch environment.displayedConnectionState(for: gateway.id) {
         case .connected: return "Connected"
         case .connecting: return "Connecting"
         case .failed(let status):

@@ -117,10 +117,17 @@ final class FleetWidgetPublisher {
 
     /// Publish the current fleet. Returns true when a new snapshot was written.
     @discardableResult
-    func publish(gateways: [FleetGateway], bots: [FleetBot], appLockEnabled: Bool, now: Date = Date()) -> Bool {
+    func publish(
+        gateways: [FleetGateway],
+        roster: FleetRosterSnapshot?,
+        pendingApprovals: [GatewayID: Int] = [:],
+        appLockEnabled: Bool,
+        now: Date = Date()
+    ) -> Bool {
         handles.retain(only: Set(gateways.map(\.id)))
         let inputs = ExtensionSnapshotBuilder.inputs(
-            gateways: gateways, bots: bots, handle: handles.handle(for:), observedAt: now)
+            gateways: gateways, roster: roster, pendingApprovals: pendingApprovals,
+            handle: handles.handle(for:), observedAt: now)
         let candidate = ExtensionSnapshotBuilder.make(gateways: inputs, appLockEnabled: appLockEnabled, now: now)
         if let lastPublished, Self.sameContent(lastPublished, candidate),
            now.timeIntervalSince(lastPublished.generatedAt) < Self.refreshAfter {

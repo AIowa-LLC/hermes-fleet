@@ -211,6 +211,12 @@ public final class AppEnvironment {
     public private(set) var cachedWatermarkCount = 0
     /// Per-gateway connection lifecycle, observable.
     public private(set) var connectionStates: [GatewayID: GatewayConnectionState] = [:]
+    /// Gateways that were connected when the app left the screen and that it
+    /// will reconnect on its own when it comes back. Their transport is torn
+    /// down while the app is in the background, but that is the app's own
+    /// lifecycle, not an outage, so screens show them as connecting until the
+    /// foreground restore settles (see `displayedConnectionState(for:)`).
+    public private(set) var resumingGateways: Set<GatewayID> = []
     /// #214: gateways whose last connect failed because this phone's saved
     /// credential is missing or unreadable (not a gateway sign-in rejection).
     public private(set) var localCredentialFailures: Set<GatewayID> = []
@@ -2051,6 +2057,7 @@ public final class AppEnvironment {
         roomDriverStatuses.removeAll()
         roomLinks.removeAll()
         connectionStates.removeAll()
+        resumingGateways.removeAll()
         cancelAllConnectionRecovery()
         continueIndex.removeAll()
         conversationDrafts.removeAll()
@@ -2381,10 +2388,27 @@ public final class AppEnvironment {
         reconnectBackoffs.removeAll()
     }
 
+    /// What screens show for one gateway's connection. The same as
+    /// `connectionStates`, except that a gateway the app tore down only
+    /// because it went to the background, and will reconnect on return,
+    /// reads as `.connecting` rather than `.disconnected` until the foreground
+    /// restore settles. Without this the app briefly says "Disconnected" every
+    /// time it is reopened. Logic that needs the transport truth (can an
+    /// approval be sent, diagnostics) keeps reading `connectionStates`.
+    public func displayedConnectionState(for id: GatewayID) -> GatewayConnectionState? {
+        let state = connectionStates[id]
+        guard resumingGateways.contains(id), connectionIntent.isIntended(id) else { return state }
+        switch state {
+        case .disconnected, .idle, nil: return .connecting
+        default: return state
+        }
+    }
+
     /// Disconnect cleanly and safely from every state (spec §31).
     public func disconnect(from id: GatewayID) async {
         invalidateConnectionAttempt(for: id)
         connectionIntent.clear(id)
+        resumingGateways.remove(id)
         cancelConnectionRecovery(for: id)
         // Manual Disconnect is transport control, not sign-out. Keep the
         // in-memory authenticated lease so an explicit later Connect mints a
@@ -2524,6 +2548,12 @@ public final class AppEnvironment {
 
     private func restoreIntendedConnection(_ id: GatewayID) async {
         guard !Task.isCancelled, foregroundRecoveryAllowed, !connectionsSuspended else { return }
+        // Once this restore has settled (connected, a classified failure, or
+        // nothing to do), screens show the real state again. A restore cut
+        // short by going back to the background keeps the gateway marked.
+        defer {
+            if !connectionsSuspended { resumingGateways.remove(id) }
+        }
         guard gateways.contains(where: { $0.id == id }) else { return }
         if connectionStates[id] == .connected || connectionStates[id] == .connecting {
             return
@@ -2558,6 +2588,12 @@ public final class AppEnvironment {
         foregroundRecoveryAllowed = false
         foregroundResumeTask?.cancel()
         foregroundResumeTask = nil
+        // Remember which gateways were up, so reopening the app shows them as
+        // reconnecting instead of flashing "Disconnected" (bug from build 104).
+        for (id, state) in connectionStates
+        where (state == .connected || state == .connecting) && connectionIntent.isIntended(id) {
+            resumingGateways.insert(id)
+        }
         conversationDrafts.flush()
         cancelAllConnectionRecovery()
         for id in activeConnections.keys {
@@ -2613,6 +2649,15 @@ public final class AppEnvironment {
         guard !Task.isCancelled, foregroundRecoveryAllowed,
               generation == lifecycleGeneration else { return }
         connectionsSuspended = false
+        // Cold launch or return from the background: every gateway the user
+        // keeps connected is about to be restored, so it reads as connecting
+        // (not "Disconnected" or "Not checked") until its restore settles.
+        for gateway in gateways where connectionIntent.isIntended(gateway.id) {
+            switch connectionStates[gateway.id] {
+            case .connected, .connecting, .failed: break
+            case .disconnected, .idle, nil: resumingGateways.insert(gateway.id)
+            }
+        }
         await restoreIntendedConnections()
         guard !Task.isCancelled, foregroundRecoveryAllowed,
               generation == lifecycleGeneration, !connectionsSuspended else { return }
@@ -3064,6 +3109,7 @@ public final class AppEnvironment {
         roomSyncWarnings = roomSyncWarnings.filter { liveRoomKeys.contains($0.key) }
         canCreateRoomsByGateway[id] = nil
         connectionStates[id] = nil
+        resumingGateways.remove(id)
         testResults[id] = nil
         testResultObservedAt[id] = nil
         // FOS-4 (SPEC §8 removal): a removed source's saved recent-open
@@ -3637,6 +3683,7 @@ public final class AppEnvironment {
             },
             inbox: inbox
         )
+        model.diagnostics = diagnosticsRecorder
         model.prepareBotDraft = { [weak self] text, openedID in
             guard let self else { return BotConversationDraft(text: text) }
             let canonical = self.isCanonicalBotChat(route: route, sessionID: openedID)

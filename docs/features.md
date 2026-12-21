@@ -206,8 +206,11 @@ gateway; failed writes do not appear as successful local changes.
 
 ## Approval notifications (local)
 
-Settings > Notifications turns on on-device notifications for new inbox items
-(approvals, questions, and sudo or secret prompts). Off by default.
+Settings > Notifications > Approval alerts turns on on-device notifications for
+new inbox items (approvals, questions, and sudo or secret prompts). Off by
+default. They are posted by the phone itself while Hermes Fleet is open, so they
+need no push service and cost nothing. The switch shows the user's choice while
+iOS asks for permission, then settles on the result.
 
 - One notification per new pending request. A re-delivered request does not
   notify again, and a resolved request's notification is removed.

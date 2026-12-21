@@ -9,6 +9,8 @@ import Foundation
 /// - a short display label (the user's own gateway name, or "Gateway N" when
 ///   `contentHidden`);
 /// - coarse counts (running / needs attention / online) and timestamps;
+/// - whether the app last reached the gateway (online / unreachable / not
+///   checked yet), so a reachable gateway with idle bots never reads "Offline";
 /// - a schema version and the `contentHidden` flag.
 ///
 /// What it must never contain: transcript text, commands, hostnames or URLs,
@@ -25,6 +27,23 @@ public struct ExtensionSnapshot: Codable, Sendable, Equatable {
     public static let maximumCount = 9_999
     static let handleLengthRange = 16...64
 
+    /// Whether the app last reached a gateway. Added after schema version 1
+    /// shipped, so it is optional (older snapshots have none) and an unknown
+    /// value decodes as `.unknown` rather than failing the whole snapshot.
+    public enum Reachability: String, Codable, Sendable, Equatable {
+        /// The gateway answered the app's last roster refresh.
+        case online
+        /// The gateway did not answer the app's last roster refresh.
+        case unreachable
+        /// The app has not checked the gateway yet.
+        case unknown
+
+        public init(from decoder: Decoder) throws {
+            let raw = try decoder.singleValueContainer().decode(String.self)
+            self = Reachability(rawValue: raw) ?? .unknown
+        }
+    }
+
     public struct Gateway: Codable, Sendable, Equatable {
         /// Opaque per-gateway reference (see `OpaqueGatewayHandle`).
         public var handle: String
@@ -35,6 +54,9 @@ public struct ExtensionSnapshot: Codable, Sendable, Equatable {
         public var onlineCount: Int
         /// When the app last observed this gateway's state.
         public var updatedAt: Date?
+        /// Whether the app last reached this gateway; `nil` in snapshots
+        /// written before this field existed.
+        public var reachability: Reachability?
 
         public init(
             handle: String,
@@ -42,7 +64,8 @@ public struct ExtensionSnapshot: Codable, Sendable, Equatable {
             runningCount: Int,
             needsAttentionCount: Int,
             onlineCount: Int,
-            updatedAt: Date? = nil
+            updatedAt: Date? = nil,
+            reachability: Reachability? = nil
         ) {
             self.handle = handle
             self.displayLabel = displayLabel
@@ -50,6 +73,7 @@ public struct ExtensionSnapshot: Codable, Sendable, Equatable {
             self.needsAttentionCount = needsAttentionCount
             self.onlineCount = onlineCount
             self.updatedAt = updatedAt
+            self.reachability = reachability
         }
     }
 
@@ -133,6 +157,7 @@ public enum ExtensionSnapshotBuilder {
         public var needsAttentionCount: Int
         public var onlineCount: Int
         public var observedAt: Date?
+        public var reachability: ExtensionSnapshot.Reachability?
 
         public init(
             handle: String,
@@ -140,7 +165,8 @@ public enum ExtensionSnapshotBuilder {
             runningCount: Int,
             needsAttentionCount: Int,
             onlineCount: Int,
-            observedAt: Date? = nil
+            observedAt: Date? = nil,
+            reachability: ExtensionSnapshot.Reachability? = nil
         ) {
             self.handle = handle
             self.displayName = displayName
@@ -148,6 +174,7 @@ public enum ExtensionSnapshotBuilder {
             self.needsAttentionCount = needsAttentionCount
             self.onlineCount = onlineCount
             self.observedAt = observedAt
+            self.reachability = reachability
         }
     }
 
@@ -170,7 +197,8 @@ public enum ExtensionSnapshotBuilder {
                 runningCount: clamp(input.runningCount),
                 needsAttentionCount: clamp(input.needsAttentionCount),
                 onlineCount: clamp(input.onlineCount),
-                updatedAt: input.observedAt.map(wholeSeconds)
+                updatedAt: input.observedAt.map(wholeSeconds),
+                reachability: input.reachability
             )
         }
         return ExtensionSnapshot(

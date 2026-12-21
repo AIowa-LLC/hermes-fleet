@@ -91,7 +91,8 @@ public enum FleetWidgetSummary {
         }.prefix(max(0, limit)))
     }
 
-    /// One gateway's line: "2 need you · 1 working" or "3 online".
+    /// One gateway's line: "2 need you · 1 working", "3 online", "Online",
+    /// "Unreachable" or "Not checked yet".
     public static func detail(_ gateway: ExtensionSnapshot.Gateway) -> String {
         var parts: [String] = []
         if gateway.needsAttentionCount > 0 {
@@ -99,9 +100,26 @@ public enum FleetWidgetSummary {
         }
         if gateway.runningCount > 0 { parts.append("\(gateway.runningCount) working") }
         if parts.isEmpty {
-            parts.append(gateway.onlineCount == 0 ? "Offline" : "\(gateway.onlineCount) online")
+            parts.append(idleLine(gateway))
         }
         return parts.joined(separator: " · ")
+    }
+
+    /// The line for a gateway with nothing running and nothing waiting. A
+    /// gateway the app reached is online even when every bot is idle, so it
+    /// never reads "Offline" (build 104 bug: idle bots counted as offline).
+    static func idleLine(_ gateway: ExtensionSnapshot.Gateway) -> String {
+        switch gateway.reachability {
+        case .online:
+            return gateway.onlineCount > 0 ? "\(gateway.onlineCount) online" : "Online"
+        case .unreachable:
+            return "Unreachable"
+        case .unknown:
+            return "Not checked yet"
+        case nil:
+            // A snapshot from before reachability was published.
+            return gateway.onlineCount == 0 ? "Offline" : "\(gateway.onlineCount) online"
+        }
     }
 }
 
@@ -131,23 +149,39 @@ extension ExtensionSnapshotBuilder {
 
     /// One input per gateway, in the order given. `handle` returns the
     /// app-assigned opaque handle; a gateway without one is left out.
+    ///
+    /// Presence follows the owning gateway (the Hermes gateway serves every
+    /// profile through one connection): when the gateway answered the last
+    /// roster refresh, all its bots are online whatever their activity, and
+    /// when it did not, none are. Bot activity only adds "working" and "needs
+    /// you". `pendingApprovals` is the Inbox's count of approvals waiting on
+    /// each gateway, so the widget says "needs you" as soon as the Inbox does.
     public static func inputs(
         gateways: [FleetGateway],
-        bots: [FleetBot],
+        roster: FleetRosterSnapshot?,
+        pendingApprovals: [GatewayID: Int] = [:],
         handle: (GatewayID) -> String?,
         observedAt: Date
     ) -> [GatewayInput] {
-        let byGateway = Dictionary(grouping: bots, by: \.route.gatewayID)
-        return gateways.compactMap { gateway in
+        gateways.compactMap { gateway in
             guard let handle = handle(gateway.id) else { return nil }
-            let counts = counts(for: (byGateway[gateway.id] ?? []).map(\.activity))
+            let bots = roster?.bots(on: gateway.id) ?? []
+            let activity = counts(for: bots.map(\.activity))
+            let reachability: ExtensionSnapshot.Reachability
+            switch roster?.outcome(for: gateway.id) {
+            case .loaded: reachability = .online
+            case .failed: reachability = .unreachable
+            case nil: reachability = .unknown
+            }
+            let online = reachability == .online ? max(bots.count, activity.online) : 0
             return GatewayInput(
                 handle: handle,
                 displayName: gateway.displayName,
-                runningCount: counts.running,
-                needsAttentionCount: counts.needsAttention,
-                onlineCount: counts.online,
-                observedAt: observedAt)
+                runningCount: activity.running,
+                needsAttentionCount: max(activity.needsAttention, pendingApprovals[gateway.id] ?? 0),
+                onlineCount: online,
+                observedAt: observedAt,
+                reachability: reachability)
         }
     }
 }
