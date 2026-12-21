@@ -8,16 +8,15 @@ struct InboxNotificationsSettingsSection: View {
     let coordinator: InboxNotificationCoordinator
     @Environment(\.fleetTheme) private var theme
     @State private var notice: String?
-    @State private var toggleRefresh = 0
 
     var body: some View {
         let settings = coordinator.settings
         Section {
             Toggle(isOn: Binding(
-                get: { _ = toggleRefresh; return settings.isEnabled },
+                get: { settings.displayedIsEnabled },
                 set: { newValue in Task { await apply(newValue) } }
             )) {
-                Label("Approval notifications", systemImage: "bell.badge")
+                Label("Approval alerts", systemImage: "bell.badge")
                     .foregroundStyle(theme.textPrimary)
             }
             .accessibilityIdentifier("fleet.settings.inbox-notifications.toggle")
@@ -29,7 +28,7 @@ struct InboxNotificationsSettingsSection: View {
                 Label("Show request details", systemImage: "text.alignleft")
                     .foregroundStyle(theme.textPrimary)
             }
-            .disabled(!settings.isEnabled || coordinator.isAppLockEnabled)
+            .disabled(!settings.displayedIsEnabled || coordinator.isAppLockEnabled)
             .accessibilityIdentifier("fleet.settings.inbox-notifications.details")
 
             if let notice {
@@ -49,9 +48,10 @@ struct InboxNotificationsSettingsSection: View {
     }
 
     private func footerText(settings: InboxNotificationSettingsStore) -> String {
-        var text = "Get a notification when an agent needs your approval or an answer. "
-            + "Deny works from the notification; approve and answer in the app. "
-            + "Notifications are off until you turn them on."
+        var text = "Get an alert when an agent needs your approval or an answer. "
+            + "These alerts come from this phone while Hermes Fleet is open, so there is no push service and no cost. "
+            + "Deny works from the alert; approve and answer in the app. "
+            + "Alerts are off until you turn them on."
         if coordinator.isAppLockEnabled {
             text += " Request details stay hidden while App Lock is on."
         } else {
@@ -66,6 +66,5 @@ struct InboxNotificationsSettingsSection: View {
         if enabled && !accepted {
             notice = "Notifications are off for Hermes Fleet in iOS Settings. Turn them on there first."
         }
-        toggleRefresh += 1
     }
 }

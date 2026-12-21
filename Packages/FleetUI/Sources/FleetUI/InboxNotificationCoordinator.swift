@@ -12,6 +12,14 @@ public final class InboxNotificationSettingsStore {
 
     public private(set) var isEnabled: Bool
     public private(set) var showsRequestDetails: Bool
+    /// The value the user just picked while the change is still settling
+    /// (for example while iOS shows its permission prompt). `nil` otherwise.
+    public private(set) var pendingEnabled: Bool?
+
+    /// What the switch shows: the user's pick while it settles, then the
+    /// stored value. Without this the switch snapped back to off during the
+    /// permission prompt and then jumped on again (build 104).
+    public var displayedIsEnabled: Bool { pendingEnabled ?? isEnabled }
 
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -24,6 +32,10 @@ public final class InboxNotificationSettingsStore {
     func setEnabled(_ enabled: Bool) {
         isEnabled = enabled
         defaults.set(enabled, forKey: Self.enabledKey)
+    }
+
+    func setPendingEnabled(_ enabled: Bool?) {
+        pendingEnabled = enabled
     }
 
     public func setShowsRequestDetails(_ shows: Bool) {
@@ -138,6 +150,8 @@ public final class InboxNotificationCoordinator {
     /// delivered inbox notification.
     @discardableResult
     public func setEnabled(_ enabled: Bool) async -> Bool {
+        settings.setPendingEnabled(enabled)
+        defer { settings.setPendingEnabled(nil) }
         guard enabled else {
             settings.setEnabled(false)
             await notifier.withdraw(ids: tracker.withdrawAll())

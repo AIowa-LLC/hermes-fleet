@@ -87,8 +87,12 @@ final class InboxNotificationCoordinatorTests: XCTestCase {
 
         func authorizationStatus() async -> FleetNotificationAuthorization { lock.withLock { status } }
 
+        /// Holds the permission prompt open this long, like iOS showing it.
+        nonisolated(unsafe) var promptDuration: Duration = .zero
+
         func requestAuthorization() async -> Bool {
-            lock.withLock {
+            if promptDuration > .zero { try? await Task.sleep(for: promptDuration) }
+            return lock.withLock {
                 if status == .notDetermined { status = .authorized }
                 return status == .authorized
             }
@@ -234,6 +238,32 @@ final class InboxNotificationCoordinatorTests: XCTestCase {
         XCTAssertTrue(accepted)
         let status = await h.coordinator.authorizationStatus()
         XCTAssertEqual(status, .authorized)
+    }
+
+    /// Build 104: the switch snapped back to off while iOS showed its
+    /// permission prompt, then jumped on. It now holds the user's pick until
+    /// the answer comes back, then shows the stored result.
+    func testSwitchHoldsTheUsersPickWhilePermissionIsAsked() async throws {
+        let h = makeHarness(notifierStatus: .notDetermined)
+        h.notifier.promptDuration = .milliseconds(300)
+        let settings = h.coordinator.settings
+        let enabling = Task { await h.coordinator.setEnabled(true) }
+        try await waitUntil { settings.pendingEnabled == true }
+        XCTAssertTrue(settings.displayedIsEnabled, "the switch stays on during the prompt")
+        XCTAssertFalse(settings.isEnabled, "nothing is stored until permission comes back")
+        let accepted = await enabling.value
+        XCTAssertTrue(accepted)
+        XCTAssertNil(settings.pendingEnabled)
+        XCTAssertTrue(settings.isEnabled)
+        XCTAssertTrue(settings.displayedIsEnabled)
+    }
+
+    func testSwitchSettlesOffWhenPermissionIsRefused() async throws {
+        let h = makeHarness(notifierStatus: .denied)
+        let accepted = await h.coordinator.setEnabled(true)
+        XCTAssertFalse(accepted)
+        XCTAssertNil(h.coordinator.settings.pendingEnabled)
+        XCTAssertFalse(h.coordinator.settings.displayedIsEnabled)
     }
 
     func testRefusedPermissionLeavesNotificationsOff() async throws {
