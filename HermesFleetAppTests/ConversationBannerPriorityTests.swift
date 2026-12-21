@@ -220,3 +220,56 @@ final class ConversationBannerPriorityTests: XCTestCase {
                        "the permanent Conversation timeline row must stay gone")
     }
 }
+
+/// Build 104 bug: a chat started on Hermes Desktop with its own model showed
+/// this phone's pick for new chats (or the profile default) in the model
+/// chip. The chip now shows the model the gateway reports for an existing
+/// chat, and `/model` no longer claims to change the open chat.
+final class ConversationModelChipTests: XCTestCase {
+
+    func testExistingChatShowsItsOwnModelOverThePickForNewChats() {
+        let chip = ConversationModelChip.content(
+            isExistingChat: true,
+            sessionModel: "claude-opus · anthropic",
+            pickForNewChats: "gpt-5")
+        XCTAssertEqual(chip.text, "claude-opus")
+        XCTAssertFalse(chip.showsPickForNewChats)
+    }
+
+    func testExistingChatWithNoReportedModelNeverBorrowsThePick() {
+        let chip = ConversationModelChip.content(
+            isExistingChat: true, sessionModel: nil, pickForNewChats: "gpt-5")
+        XCTAssertEqual(chip.text, ConversationModelChip.unknownText)
+        XCTAssertFalse(chip.showsPickForNewChats)
+
+        let blank = ConversationModelChip.content(
+            isExistingChat: true, sessionModel: "  ", pickForNewChats: "gpt-5")
+        XCTAssertEqual(blank.text, ConversationModelChip.unknownText)
+    }
+
+    func testNewChatShowsThePickForNewChats() {
+        let chip = ConversationModelChip.content(
+            isExistingChat: false, sessionModel: nil, pickForNewChats: "gpt-5")
+        XCTAssertEqual(chip.text, "gpt-5")
+        XCTAssertTrue(chip.showsPickForNewChats)
+    }
+
+    func testNewChatWithoutAPickShowsTheGatewayReadback() {
+        let chip = ConversationModelChip.content(
+            isExistingChat: false, sessionModel: "hermes-4", pickForNewChats: nil)
+        XCTAssertEqual(chip.text, "hermes-4")
+        XCTAssertFalse(chip.showsPickForNewChats)
+    }
+
+    @MainActor
+    func testModelCommandWordingSaysItAppliesToNewChats() {
+        XCTAssertEqual(
+            ConversationViewModel.modelPickConfirmation("gpt-5", currentModel: "claude-opus · anthropic"),
+            "New chats on this phone will use gpt-5. This chat stays on claude-opus.")
+        XCTAssertEqual(
+            ConversationViewModel.modelPickConfirmation("gpt-5", currentModel: nil),
+            "New chats on this phone will use gpt-5. This chat keeps its own model.")
+        XCTAssertFalse(
+            ConversationViewModel.modelPickConfirmation("gpt-5", currentModel: nil).contains("this session"))
+    }
+}

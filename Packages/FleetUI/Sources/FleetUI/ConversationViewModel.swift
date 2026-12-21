@@ -1571,7 +1571,7 @@ public final class ConversationViewModel {
                 }
                 if let match = choices.first(where: { $0.model.lowercased() == trimmed.lowercased() }) {
                     tooling.select(match)
-                    appendCommandRow("Model set to \(match.model) for this session.")
+                    appendCommandRow(Self.modelPickConfirmation(match.model, currentModel: sessionModel))
                     return true
                 }
                 commandSuggestionError = "No model named \"\(trimmed)\" — opening the model picker."
@@ -1584,6 +1584,20 @@ public final class ConversationViewModel {
             commandNavigation = .sessionsList
             return true
         }
+    }
+
+    /// What `/model <name>` says. The pick applies to new chats started on
+    /// this phone; Hermes keeps an existing chat on its own model, so the old
+    /// "for this session" wording promised a switch that never happened.
+    static func modelPickConfirmation(_ model: String, currentModel: String?) -> String {
+        let current = currentModel?
+            .split(separator: "·").first
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .flatMap { $0.isEmpty ? nil : $0 }
+        if let current {
+            return "New chats on this phone will use \(model). This chat stays on \(current)."
+        }
+        return "New chats on this phone will use \(model). This chat keeps its own model."
     }
 
     /// `/status` — session.status via the history seam (structured output,

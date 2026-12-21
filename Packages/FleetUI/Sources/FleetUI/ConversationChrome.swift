@@ -433,25 +433,23 @@ struct ConversationToolbelt: View {
     }
 
     /// The compact model chip (no longer its own dedicated full-width row).
-    /// The chip shows the sticky pick (or the session's model readback);
-    /// tap opens the picker. Same identifiers and semantics as before.
+    /// An existing chat shows the model that chat runs on; only a new chat
+    /// shows this phone's pick for new chats. Tap opens the picker.
     private func modelChipButton(_ model: ConversationViewModel) -> some View {
-        Button {
+        let chip = ConversationModelChip.content(
+            isExistingChat: model.sessionID != nil,
+            sessionModel: model.sessionModel,
+            pickForNewChats: model.toolingViewModel?.selectedModel?.shortName)
+        return Button {
             showingModelPicker = true
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: "cpu")
                     .font(.caption2)
                     .foregroundStyle(theme.textSecondary)
-                Text(model.toolingViewModel?.selectedModel?.shortName
-                     ?? model.sessionModel?.split(separator: "·").first.map(String.init)?.trimmingCharacters(in: .whitespaces)
-                     ?? "model")
+                Text(chip.text)
                     .font(FleetTheme.monoCaptionFont)
-                    .foregroundStyle(
-                        model.toolingViewModel?.selectedModel != nil
-                            ? theme.highlight
-                            : theme.textSecondary
-                    )
+                    .foregroundStyle(chip.showsPickForNewChats ? theme.highlight : theme.textSecondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
@@ -462,7 +460,7 @@ struct ConversationToolbelt: View {
         }
         .buttonStyle(.fleetPressable)
         .accessibilityLabel("Model picker")
-        .accessibilityValue(model.toolingViewModel?.selectedModel?.model ?? "profile default")
+        .accessibilityValue(chip.text == ConversationModelChip.unknownText ? "not reported yet" : chip.text)
         .accessibilityHint("Choose the model for new chats on this device")
         .accessibilityIdentifier("model.chip")
     }
@@ -480,5 +478,36 @@ struct ConversationDestination: View {
     var body: some View {
         ConversationView(environment: environment, route: route, sessionID: sessionID, newChatTitle: newChatTitle)
             .toolbar { FleetDrawerMenu(showsUnreadBadge: environment.anyUnreadSessions) }
+    }
+}
+
+/// What the conversation's model chip says. Build 104 bug: a chat started on
+/// Hermes Desktop with its own model showed this phone's pick for new chats
+/// (or the profile default) instead, because the sticky pick always won.
+enum ConversationModelChip {
+    static let unknownText = "model"
+
+    struct Content: Equatable {
+        var text: String
+        /// True when the chip shows this phone's pick for new chats rather
+        /// than a model the gateway reported for this chat.
+        var showsPickForNewChats: Bool
+    }
+
+    /// An existing chat shows the model the gateway reports for it
+    /// (`session.resume` info or `session.info`), never the pick for new
+    /// chats. A new chat shows that pick, then the gateway's readback.
+    static func content(isExistingChat: Bool, sessionModel: String?, pickForNewChats: String?) -> Content {
+        let reported = sessionModel?
+            .split(separator: "·").first
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .flatMap { $0.isEmpty ? nil : $0 }
+        if isExistingChat {
+            return Content(text: reported ?? unknownText, showsPickForNewChats: false)
+        }
+        if let pickForNewChats {
+            return Content(text: pickForNewChats, showsPickForNewChats: true)
+        }
+        return Content(text: reported ?? unknownText, showsPickForNewChats: false)
     }
 }
