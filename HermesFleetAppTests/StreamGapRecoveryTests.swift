@@ -36,7 +36,7 @@ final class StreamGapRecoveryTests: XCTestCase {
 
         var historyFetches: Int { lock.withLock { _historyFetches } }
         /// What `session.events.since` returns (the ring's contents).
-        var replay: [ConversationEvent] {
+        var replayRing: [ConversationEvent] {
             get { lock.withLock { _replay } }
             set { lock.withLock { _replay = newValue } }
         }
@@ -237,7 +237,7 @@ final class StreamGapRecoveryTests: XCTestCase {
         let (session, model) = try await makeFixture(clock: clock)
         exhaustGovernor(model, clock: clock)
         let baseline = session.historyFetches
-        session.replay = [
+        session.replayRing = [
             .messageDelta(sessionID: "desktop", text: "x", rendered: nil, seq: 2),
             .messageDelta(sessionID: "desktop", text: "y", rendered: nil, seq: 3),
             .unknown(sessionID: "s1", rawType: "desktop.only", seq: 4),
@@ -258,7 +258,7 @@ final class StreamGapRecoveryTests: XCTestCase {
         let clock = FakeClock()
         let (session, model) = try await makeFixture(clock: clock)
         exhaustGovernor(model, clock: clock)
-        session.replay = [
+        session.replayRing = [
             .messageDelta(sessionID: "desktop", text: "x", rendered: nil, seq: 2),
             .messageDelta(sessionID: "s1", text: "lost", rendered: nil, seq: 3),
         ]
