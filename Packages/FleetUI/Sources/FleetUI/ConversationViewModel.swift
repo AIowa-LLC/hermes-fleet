@@ -613,6 +613,23 @@ public final class ConversationViewModel {
     /// in `deinit`, same pattern as `eventTask`).
     nonisolated(unsafe) private var gapTask: Task<Void, Never>?
     nonisolated(unsafe) private var gapRecoveryTask: Task<Void, Never>?
+    /// Build 104 bug 5: the single coalesced hole check (cancelled in
+    /// `deinit`, same pattern as `gapRecoveryTask`).
+    nonisolated(unsafe) private var holeCheckTask: Task<Void, Never>?
+    /// Sequence holes seen while targeted recovery was rate-limited, waiting
+    /// for one coalesced check against the gateway's replay ring.
+    @ObservationIgnored private var pendingHoles: [ClosedRange<Int>] = []
+    /// Most holes held for one check; past this the old behavior (flag the
+    /// transcript, refetch history) takes over.
+    static let maxPendingHoles = 64
+    /// Wait before a hole check so a burst of holes costs one replay request.
+    static let holeCheckDelay: TimeInterval = 1.5
+    /// Where gap reasons are noted for Report a Problem (no session IDs, no
+    /// transcript text). Nil in tests and previews.
+    @ObservationIgnored public var diagnostics: DiagnosticsRecorder?
+    /// Each gap reason is noted once per open chat so a long run cannot fill
+    /// the report's ring.
+    @ObservationIgnored private var notedGapReasons: Set<String> = []
     @ObservationIgnored private var gapRecoveryPending = false
     @ObservationIgnored private var gapGeneration = 0
     @ObservationIgnored private var refetchSequence = 0
@@ -776,6 +793,7 @@ public final class ConversationViewModel {
         eventTask?.cancel()
         gapTask?.cancel()
         gapRecoveryTask?.cancel()
+        holeCheckTask?.cancel()
         statusWatcher?.cancel()
         micTask?.cancel()
         handsFreeTask?.cancel()
@@ -3160,6 +3178,7 @@ public final class ConversationViewModel {
         // #188: a refused oversized frame is the signal that a full-history
         // refetch cannot succeed for this chat (see refetchHistoryOnce).
         if gap.reason == .oversizedFrame { oversizedFrameSeen = true }
+        noteGapReason("Live updates skipped: \(Self.gapReasonDescription(gap.reason))")
         markHistoryGap()
         scheduleGapRecovery()
     }
@@ -3263,11 +3282,12 @@ public final class ConversationViewModel {
             case .deferUntil, .suppressed:
                 // Recovery is rate-limited. Freezing the stream until it runs
                 // would drop every later event against a stale cursor, so the
-                // live tail keeps rendering (cursor advances past the hole)
-                // while the transcript is flagged incomplete and ONE coalesced
-                // history refetch is scheduled.
-                markHistoryGap()
-                scheduleGapRecovery()
+                // live tail keeps rendering (cursor advances past the hole).
+                // Build 104 bug 5: a skipped number is not always a lost
+                // update (the gateway numbers some frames that never come to
+                // this phone), so ONE coalesced check asks the replay ring
+                // what the hole held before the transcript is flagged.
+                noteSequenceHole(after: after, before: before)
                 applyRendered(event)
                 return
             }
@@ -3293,6 +3313,133 @@ public final class ConversationViewModel {
         if eventSeq <= cursor { return .duplicate }
         if eventSeq == cursor + 1 { return .contiguous }
         return .gap(after: cursor, before: eventSeq)
+    }
+
+    // MARK: Sequence-hole check (build 104 bug 5)
+
+    /// Hold a hole for the coalesced check. Past the bound, fall back to the
+    /// old behavior at once: flag the transcript and refetch history.
+    @MainActor
+    private func noteSequenceHole(after: Int, before: Int) {
+        guard before > after + 1 else { return }
+        guard pendingHoles.count < Self.maxPendingHoles else {
+            pendingHoles.removeAll()
+            noteGapReason("Live updates skipped: too many numbering holes to check")
+            markHistoryGap()
+            scheduleGapRecovery()
+            return
+        }
+        pendingHoles.append((after + 1)...(before - 1))
+        scheduleHoleCheck()
+    }
+
+    @MainActor
+    private func scheduleHoleCheck() {
+        guard holeCheckTask == nil else { return }
+        let sleep = gapSleep
+        holeCheckTask = Task { [weak self] in
+            await sleep(ConversationViewModel.holeCheckDelay)
+            guard !Task.isCancelled else { return }
+            await self?.runHoleCheck()
+        }
+    }
+
+    /// Ask the replay ring what the held holes contained. A hole is benign
+    /// only when the ring returned every number in it and none of those
+    /// events would have changed this chat. Anything else (an empty or
+    /// partial answer, a truncated ring, a failed request, or a missed event
+    /// for this chat) keeps the old, honest path: flag and refetch.
+    @MainActor
+    private func runHoleCheck() async {
+        defer {
+            holeCheckTask = nil
+            if !pendingHoles.isEmpty { scheduleHoleCheck() }
+        }
+        let holes = pendingHoles
+        pendingHoles.removeAll()
+        guard let first = holes.map(\.lowerBound).min(), let sid = openedSessionID else { return }
+        let token = operationGeneration
+        let snapshotAtStart = snapshotGeneration
+        let replayed: [ConversationEvent]
+        do {
+            replayed = try await session.conversation.resumeEvents(since: first - 1, sessionID: sid)
+        } catch is CancellationError {
+            return
+        } catch {
+            guard isCurrent(token), snapshotGeneration == snapshotAtStart else { return }
+            noteGapReason("Live updates skipped: the gateway could not say what was missed")
+            markHistoryGap()
+            scheduleGapRecovery()
+            return
+        }
+        // A newer open, reconnect or history snapshot already covers these.
+        guard isCurrent(token), snapshotGeneration == snapshotAtStart, openedSessionID == sid else { return }
+        switch Self.classifyHoles(holes, replayed: replayed, openedSessionID: sid) {
+        case .benign:
+            noteGapReason("Skipped update numbers were for other screens; nothing was missed")
+        case .missedThisChat:
+            noteGapReason("Live updates skipped: updates for this chat did not arrive live")
+            markHistoryGap()
+            scheduleGapRecovery()
+        case .unknown:
+            noteGapReason("Live updates skipped: the gateway no longer had them")
+            markHistoryGap()
+            scheduleGapRecovery()
+        }
+    }
+
+    enum HoleVerdict: Equatable {
+        /// Every skipped number was accounted for and none was for this chat.
+        case benign
+        /// At least one skipped event would have changed this chat.
+        case missedThisChat
+        /// The replay did not cover every skipped number.
+        case unknown
+    }
+
+    /// Pure verdict for a set of holes against a replay batch.
+    nonisolated static func classifyHoles(
+        _ holes: [ClosedRange<Int>], replayed: [ConversationEvent], openedSessionID: String
+    ) -> HoleVerdict {
+        var bySeq: [Int: ConversationEvent] = [:]
+        for event in replayed {
+            if let seq = event.seq { bySeq[seq] = event }
+        }
+        var missed = false
+        for hole in holes {
+            for seq in hole {
+                guard let event = bySeq[seq] else { return .unknown }
+                if affectsChat(event, openedSessionID: openedSessionID) { missed = true }
+            }
+        }
+        return missed ? .missedThisChat : .benign
+    }
+
+    /// Whether a missed event would have changed the open chat. An event for
+    /// another session never renders here (see `apply`); an unrecognized
+    /// event type has nothing to render either.
+    nonisolated static func affectsChat(_ event: ConversationEvent, openedSessionID: String) -> Bool {
+        guard let sid = event.sessionID, sid == openedSessionID else { return false }
+        if case .unknown = event { return false }
+        return true
+    }
+
+    /// Plain words for a transport gap reason (diagnostics only).
+    nonisolated static func gapReasonDescription(_ reason: EventGap.Reason) -> String {
+        switch reason {
+        case .subscriberOverflow: return "this screen fell behind the stream"
+        case .aggregateOverflow: return "open screens together fell behind the stream"
+        case .replayHoldOverflow: return "too many updates arrived during a catch-up"
+        case .oversizedFrame: return "an update was larger than the 1 MB limit"
+        case .watermarkEvicted: return "too many chats were being tracked"
+        case .gapBacklogOverflow: return "too many skips to track one by one"
+        }
+    }
+
+    @MainActor
+    private func noteGapReason(_ text: String) {
+        guard notedGapReasons.insert(text).inserted else { return }
+        diagnostics?.record(category: "Live updates", detail: text)
     }
 
     /// Apply one event to the transcript and advance the last-applied cursor.
@@ -3355,7 +3502,16 @@ public final class ConversationViewModel {
             if let tseq = triggering.seq, (lastAppliedEventID ?? 0) < tseq {
                 applyRendered(triggering)
             }
-            integrityNotice = "Stream gap recovered — \(before - after - 1) missed event\(before - after - 1 == 1 ? "" : "s") replayed."
+            // Build 104 bug 5: count only the replayed events that were for
+            // this chat. Numbers spent on other screens' frames were never
+            // missing from this one, so they earn no notice.
+            let ownMissed = missed.filter {
+                guard let seq = $0.seq, seq > after, seq < before else { return false }
+                return Self.affectsChat($0, openedSessionID: sid)
+            }.count
+            if ownMissed > 0 {
+                integrityNotice = "Stream gap recovered — \(ownMissed) missed event\(ownMissed == 1 ? "" : "s") replayed."
+            }
         } catch ConversationError.gapUnrecoverable(let gsid, let gAfter) {
             guard isCurrent(token) else { return }
             integrityNotice = "Some events after #\(gAfter) are no longer retained — reloading full history."

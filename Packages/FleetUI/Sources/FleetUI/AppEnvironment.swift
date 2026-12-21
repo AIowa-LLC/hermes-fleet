@@ -3683,6 +3683,7 @@ public final class AppEnvironment {
             },
             inbox: inbox
         )
+        model.diagnostics = diagnosticsRecorder
         model.prepareBotDraft = { [weak self] text, openedID in
             guard let self else { return BotConversationDraft(text: text) }
             let canonical = self.isCanonicalBotChat(route: route, sessionID: openedID)
