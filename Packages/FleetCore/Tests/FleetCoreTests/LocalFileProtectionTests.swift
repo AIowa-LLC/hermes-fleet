@@ -25,27 +25,32 @@ final class LocalFileProtectionTests: XCTestCase {
             .appendingPathComponent("local-protection-readback-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: file) }
         try Data("fixture".utf8).write(to: file)
-        try LocalFileProtection.apply(to: file)
-        XCTAssertEqual(LocalFileProtection.read(from: file).backupExcluded, true)
-        // Warm Foundation's resource-value cache with the excluded value.
-        XCTAssertEqual(try file.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
 
-        // Clear the exclusion on disk behind Foundation's back, the way
-        // another writer would. Clearing it through `setResourceValues` on a
-        // URL whose cache already holds `true` does not reliably reach the
-        // disk on macOS, which made this check fail now and then in CI.
         #if canImport(Darwin)
-        XCTAssertEqual(removexattr(file.path, LocalFileProtection.backupExclusionAttribute, 0), 0,
-                       "the fixture must start with the exclusion attribute on disk")
+        // Set and clear the exclusion attribute directly. On a macOS host,
+        // `isExcludedFromBackup` written through Foundation can land on disk
+        // a moment later, so a change made right after `apply` was sometimes
+        // undone and this check failed now and then in CI. `apply` itself is
+        // covered by `testApplyAndReadBackPreserveBackupExclusion`.
+        let attribute = LocalFileProtection.backupExclusionAttribute
+        let marker = Array("com.apple.backupd".utf8)
+        XCTAssertEqual(setxattr(file.path, attribute, marker, marker.count, 0, 0), 0)
+        XCTAssertEqual(LocalFileProtection.read(from: file).backupExcluded, true)
+        // Warm Foundation's resource-value cache while the file is excluded.
+        _ = try? file.resourceValues(forKeys: [.isExcludedFromBackupKey])
+
+        XCTAssertEqual(removexattr(file.path, attribute, 0), 0)
+
+        // The read-back must report the disk, not a cached `true`.
+        XCTAssertEqual(LocalFileProtection.read(from: file).backupExcluded, false)
         #else
+        try LocalFileProtection.apply(to: file)
         var other = file
         var values = URLResourceValues()
         values.isExcludedFromBackup = false
         try other.setResourceValues(values)
-        #endif
-
-        // The read-back must report the disk, not the cached `true`.
         XCTAssertEqual(LocalFileProtection.read(from: file).backupExcluded, false)
+        #endif
     }
 
     func testFailedBestEffortReportsRoleAndErrorTypeWithoutPath() {
