@@ -21,8 +21,10 @@ forwards is opaque to it.
 ```
 
 Status: this directory contains the relay service, its tests, an OpenAPI spec
-and the deployment documentation. The gateway sender, device registration and
-the Notification Service Extension are separate work that consume this API.
+and the deployment documentation. The gateway sender (`fleet-liveops` 0.3.0),
+the app's device registration and the Notification Service Extension that
+consume this API shipped in #240. No hosted relay is run for the public build,
+and build 104 sets no relay URL, so push is not offered there.
 Deploying the Worker and holding the APNs key are maintainer-only steps (see
 the [checklist](#maintainer-only-deployment-checklist)).
 

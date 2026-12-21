@@ -1,7 +1,8 @@
 # Universal login (Build 17): ask Hermes, approve the code
 
 Status: contract for Build 17. Shared by the iOS app (`hermes-fleet`) and the
-Hermes Fleet connector plugin (`hermes-fleet-connector` 0.2.0). Both sides
+Hermes Fleet connector plugin (`hermes-fleet-connector`, written for 0.2.0; the
+current connector is 0.3.0, which keeps this contract). Both sides
 implement exactly this; anything not written here is out of scope.
 
 ## Goal
@@ -206,8 +207,8 @@ documented as the primary path.
 
 ## Compatibility
 
-- Connector 0.2.0 supports Hermes `>=0.21.6,<0.23` (the host currently runs
-  0.22.x; 0.1.3 was excluded by the 0.22 update).
+- Connector 0.2.0 supported Hermes `>=0.21.6,<0.23`. Connector 0.3.0 (current)
+  requires Hermes `>=0.21.6` with no upper bound; missing host APIs fail closed.
 - Fleet app with a v1-only connector: v1 links work as today.
 - Fleet app receiving a v2 link from a connector it cannot reach: reachability
   diagnosis (below).

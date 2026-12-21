@@ -38,6 +38,36 @@ draft. The release owner must confirm the intended URLs, reachability, and
 app-specific policy content before entering them in App Store Connect. No
 current App Store Connect value is inferred here.
 
+## What to Test — build 104 (draft for public testers)
+
+Draft text for the TestFlight "What to Test" field (under Apple's 4,000
+character limit). Check it against the uploaded build before pasting.
+
+> New in this build:
+>
+> - Hands-free voice: tap the waveform button in an empty message field (or
+>   long-press the mic) and talk back and forth with your agent.
+> - CarPlay (iOS 26.4 or later): talk to your agents from the car, switch
+>   machines, agents and chats. With App Lock on, turn on Settings › Security ›
+>   CarPlay While Locked, or the car shows Locked.
+> - Search every chat on every gateway from the Chats search field.
+> - Long chats open faster with "Load earlier", and the build 103 problem where
+>   some chats showed only "Reasoning" rows is fixed.
+> - Take a photo, scan a document, or record a voice note from the + menu.
+> - Fleet status widget for the Home Screen and Lock Screen.
+> - Terminal: an SSH shell on your gateway's machine, from Gateway Detail. Copy
+>   the key it shows into ~/.ssh/authorized_keys on that machine first.
+> - Low, Medium and High risk badges on tool calls when your gateway sends them.
+> - Faster launch and smoother streaming.
+>
+> Please try: voice in a quiet and a noisy place, CarPlay if you have it,
+> search on each of your gateways, the widget with App Lock on and off, and a
+> Terminal session. Report problems from Settings › Report a Problem.
+>
+> Known limits: push notifications are not available; approval notifications
+> arrive only while the app is open when App Lock is on. Search and Load earlier
+> may not work on gateways paired through the Fleet connector yet.
+
 ## What to Test — RC focus
 
 If an owner-provisioned reviewer environment and access instructions are

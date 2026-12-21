@@ -29,10 +29,17 @@ disconnected and removed-gateway states each get a safe destination.
 - Mapping `requestStatus` from `approval.pending` after App Lock unlock.
 - Action buttons (#91) are intentionally absent.
 
-## Build 99 status: local notifications only
+## Status at build 104
 
-Build 99 posts local notifications for new inbox items
+Local notifications for new inbox items shipped in build 99
 (`Packages/FleetCore/Sources/FleetCore/InboxNotificationPolicy.swift`,
 `Packages/FleetUI/Sources/FleetUI/InboxNotificationCoordinator.swift`). They are
 created on the device and do not use APNs, the push relay, or the payload
-described above. Remote push transport is deferred; no push config flag was added.
+described above.
+
+Remote push shipped as code in #240 (APNs registration, the Notification Service
+Extension that opens the sealed payload, and the Settings section), but it is
+gated on the build setting `FLEET_PUSH_RELAY_URL`. Build 104 leaves it empty, so
+Settings shows no Push section and no device registers. The owner chose not to
+run a relay for now. Turning push on also needs the `fleet-liveops` 0.3.0 bundle
+to be published (only `fleet-liveops-v0.2.0` is released).

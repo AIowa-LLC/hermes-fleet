@@ -16,12 +16,20 @@ Source of truth: `ReconnectBackoff`, `ConnectionRecoveryTiming`, `AppEnvironment
   reconnect and disconnect, an endpoint or auth change, and gateway removal. The
   automatic retry path never resets its own budget.
 
-### Known limitation (accepted for this release)
-Once the budget is spent the gateway stays failed until a foreground restore or
-a manual Connect. There is **no slow automatic probe**: a gateway that was down
-for longer than the retry window (about 150 s with default timings) is not
-reconnected on its own after it comes back. Uptime is sampled once per second,
-so flaps that fall between two samples do not restart the stability clock.
+### Steady probe after the fast budget (#222)
+Once the fast budget (about 150 s with default timings) is spent, a gateway
+that failed for a transient reason is probed again every
+`steadyProbeInterval` (30 s by default), but only while the app is in the
+foreground and the connection is still wanted. A gateway that comes back
+therefore reconnects on its own. Policy-gated failures (authentication, TLS pin
+mismatch, a clean closure by the gateway) are never retried automatically.
+**Retry Connection** from a failed state drops the stale transport and the
+gateway's session lease, so it is a fresh attempt.
+
+### Known limitation
+Uptime is sampled once per second, so flaps that fall between two samples do
+not restart the stability clock. Nothing is probed while the app is in the
+background.
 
 ## History refetch
 A history response replaces the transcript only if, since its request began:

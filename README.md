@@ -6,8 +6,12 @@ Hermes Fleet is a native iPhone control plane for user-owned Hermes Agent deploy
 
 Hermes Fleet is under active development. The current project targets **iOS 26**, uses **Swift 6**, and is generated from `project.yml` with XcodeGen.
 
-Released DEV19: Hermes Fleet Dev **0.1.0 (19)** and public TestFlight **0.2.0 (98)**.
-See [release records](RELEASES.md) and [build instructions](docs/release/DEV19-BUILD.md).
+Latest public TestFlight build: **0.2.0 (103)** (tag `testflight-0.2.0-build103`).
+`main` is set to build **104**, which adds hands-free voice, CarPlay, search across
+gateways, the Fleet status widget, the SSH Terminal and camera, scan and voice-note
+attachments. The app is not on the App Store yet. See [release records](RELEASES.md).
+
+For how to use the app, start with the [user guide](docs/user-guide/README.md).
 
 
 This repository contains source code and development tooling. It does not require an AIowa-hosted relay or shared operator account.
@@ -149,6 +153,7 @@ See [`docs/gateway-pairing.md`](docs/gateway-pairing.md) for owner-authenticated
 Start with [`docs/README.md`](docs/README.md).
 
 - [`docs/architecture.md`](docs/architecture.md) - module boundaries, data flow, and architectural constraints
+- [`docs/user-guide/`](docs/user-guide/README.md) - how to use the app, one page per area, written for users
 - [`docs/features.md`](docs/features.md) - current feature surfaces and important limitations
 - [`docs/navigation.md`](docs/navigation.md) - top-level destinations, ownership model, and restoration
 - [`docs/gateway-pairing.md`](docs/gateway-pairing.md) - phone enrollment and advanced gateway setup

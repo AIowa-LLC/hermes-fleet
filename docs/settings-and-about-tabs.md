@@ -1,8 +1,12 @@
 # Settings restructure: ChatGPT-style sub-menus, About tab, official legal hosting
 
-Status: **Approved 2026-09-19** — Tony answered all five decisions-needed items by
-number (1–5). Implementation awaits a separate explicit go; this document does
-not authorize code changes. Decision record: [ADR-0011](adr/0011-settings-about-tabs-and-legal-hosting.md).
+Status: **Implemented** (historical design record). Approved 2026-09-19. Later
+work replaced the accent picker with curated themes and app icons (#226), and
+added Manage Gateways, Report a Problem, Notifications, CarPlay While Locked,
+the hidden Push section and Connect Another Server. For the current Settings
+screen and its defaults see
+[`user-guide/settings-security-and-privacy.md`](user-guide/settings-security-and-privacy.md).
+The original status line: implementation awaited a separate explicit go. Decision record: [ADR-0011](adr/0011-settings-about-tabs-and-legal-hosting.md).
 
 ## 1. Summary
 
