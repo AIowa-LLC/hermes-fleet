@@ -1,6 +1,6 @@
 # Hermes Fleet Privacy Policy
 
-Last updated: 2026-09-19
+Last updated: 2026-12-21
 
 Hermes Fleet is an iOS client for Hermes Agent gateways that the person using
 the app selects and controls. This policy describes the behavior of the
@@ -13,7 +13,13 @@ retention rules.
   stored on the device so the app can reconnect to gateways the user has
   configured.
 - Gateway credentials and short-lived connection tokens are stored in the
-  iOS Keychain. They are not stored in the app's ordinary cache.
+  iOS Keychain. They are not stored in the app's ordinary cache. If you sign
+  in to a gateway with OAuth, the sign-in happens in the system browser with
+  your gateway's provider, and the resulting tokens are kept in the Keychain
+  for that gateway only.
+- If you search your chats, the search text is sent to each gateway you are
+  connected to, because your conversations are stored there. Hermes Fleet does
+  not log or keep your searches.
 - Conversation and fleet snapshots may be cached locally to make recently
   viewed screens useful during a temporary disconnect. These snapshots are
   device-local and are not sent to Hermes Fleet or an AIowa-operated service.
@@ -25,6 +31,17 @@ retention rules.
   access. Speech recognition is required to run on the device; recognized text
   is submitted to the gateway only when the user sends it as a conversation
   prompt. Dictation audio is not uploaded by Hermes Fleet.
+- Hands-free voice mode keeps the microphone and the audio session active for
+  the whole conversation, including through Bluetooth audio, and may continue
+  while the screen is locked. Recognition still runs on the device and only
+  recognized text is sent.
+- On CarPlay, Hermes Fleet uses the same on-device voice mode: you speak, the
+  recognized text is sent to the gateway you selected, and replies are read
+  aloud. Message text is not shown on the car's screen. While App Lock is on,
+  CarPlay stays locked unless you turn on "CarPlay While Locked".
+- With App Lock off, the app keeps its gateway connections open for about 25
+  seconds after you leave it, so it can receive replies during a quick switch
+  to another app. With App Lock on, it closes them right away.
 - If you record a voice note, the recording is attached to your message and
   sent to the gateway you selected when you send it, together with a
   transcript made on the device. The temporary recording is deleted from the
@@ -116,8 +133,8 @@ sent to a relay, to Apple's push service, or to any other server for them.
 
 The Fleet status widget on the Home Screen and Lock Screen shows how many bots
 need you, how many are working, and your gateway names. The app writes that
-summary to a file on this device that only Hermes Fleet and its widget can
-read.
+summary to a file on this device that only Hermes Fleet and its extensions
+(the widget and the notification extension) can read.
 
 - **Counts and names only.** No conversation text, titles, commands, bot names,
   hostnames, or credentials. Gateways are identified by a random handle.

@@ -5,6 +5,35 @@ map to one source commit and one tag. The Build 90 record below retains its
 source-to-archive attestation and tag limitations rather than asserting a
 proven link that the retained evidence cannot establish.
 
+## 0.2.0 (104) — in preparation, not yet recorded
+
+- Source: `main` at `d1c8a8b` (#245 sets the build number). Not yet uploaded at
+  the time of writing; add the upload date and TestFlight group from App Store
+  Connect once it is.
+- First build to carry #228 to #244: `/new` always opens a clean chat (#232),
+  long chats open from their latest page with **Load earlier** (#231, avoids
+  #238), hands-free voice (#234), one-tap voice and tool risk badges (#236),
+  CarPlay voice and switching (#235, #237; iOS 26.4), the speed batch with a
+  25-second background socket grace when App Lock is off (#239), push code
+  (#240; not offered, no relay URL is set), camera, scan and voice-note
+  attachments (#241), search across gateways (#242), the Fleet status widget
+  (#243), and the SSH Terminal with the shared App Group on (#244).
+- Release notes for users: [`docs/user-guide/`](docs/user-guide/README.md).
+
+## 0.2.0 (99) to 0.2.0 (103) — records missing
+
+- Build 103 is tagged `testflight-0.2.0-build103` at
+  `79a58eb3b96edae4bbec1231f527431e60941ddc` (#227, 2026-11-02) and is the
+  current public TestFlight build. It includes OAuth sign-in (#201), the Inbox
+  and local approval notifications (#209), session reliability (#208), the
+  reconnect probe (#222), and the refinement phases (#224 to #227: Liquid
+  Glass, fleet-first home, curated themes and app icons, the first-run trust
+  statement).
+- Builds 99 to 102 were distributed for testing but have no record here. App
+  Store Connect's TestFlight build history is the source for their upload
+  dates and tester groups; copy those in from there. No archive hashes were
+  kept for these builds, so none are listed.
+
 ## 0.1.0 (19) — Hermes Fleet Dev / DEV19
 
 - Identity: `com.aiowa.hermesfleet.dev`, version `0.1.0`, build `19`.

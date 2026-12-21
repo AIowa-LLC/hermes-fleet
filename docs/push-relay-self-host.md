@@ -7,11 +7,13 @@ AIowa may operate a hosted instance for the App Store build; you can instead run
 your own so that no third party's relay ever sees your device token or
 notification timing.
 
-Status: this document describes the relay side, which exists in this
-repository. The plugin registration fields and the app setting that select a
-custom relay URL are delivered with the sender and device-registration work;
-until they ship, the relay can be deployed and exercised directly through its
-[OpenAPI](../integrations/hermes-push-relay/openapi.yaml) contract.
+Status at build 104: the relay, the plugin's push sender (`fleet-liveops`
+0.3.0) and the app's device registration (#240) all exist in this repository.
+No relay is operated for the public build, and build 104 sets no
+`FLEET_PUSH_RELAY_URL`, so Settings shows no Push section. A self-built app
+that sets that build setting to its own relay URL gets the Push section. The
+`fleet-liveops-v0.3.0` release bundle is not published yet; build it from
+`integrations/hermes-liveops` until it is.
 
 ## What you need
 

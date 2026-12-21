@@ -90,9 +90,14 @@ Network access to a gateway configured by the user is Fleet functionality, not
 tracking or a reason to add a fabricated collection declaration here.
 
 The declaration follows Apple's required-reason guidance: `CA92.1` is limited
-to information accessible only to this app. A future use of an app group,
-file metadata, boot time, disk-space, or active-keyboard API must update both
-the source manifest and the audit rationale with the exact approved reason.
+to information accessible only to this app. Build 104 turns on the App Group
+`group.com.aiowa.hermesfleet` (#244) for a shared file container read by the
+widget and the Notification Service Extension. The app does not read or write an
+App Group `UserDefaults` suite, so `CA92.1` still covers its defaults use; if a
+shared suite is added, add reason `1C8F.1`. Re-run the release preflight privacy
+validation for build 104, which is the first build with the group on. A future
+use of file metadata, boot time, disk-space, or active-keyboard APIs must update
+both the source manifest and the audit rationale with the exact approved reason.
 
 The source scanner's API table is pinned to Apple's current
 [`NSPrivacyAccessedAPIType` documentation](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype).

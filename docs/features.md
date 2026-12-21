@@ -11,7 +11,8 @@ The app has eight top-level destinations — **Bots, Chats, Groups, Scheduled, K
 - register, edit, test, and remove gateways
 - removing a gateway also purges its device-local data: cached transcripts, watermarks, replay epoch, health stats, Learning/Projects snapshots, launch cache, room drafts, and phone-bridged rooms with a member on it (pins are kept as unavailable shortcuts by policy); a failed purge is recorded in diagnostics and never blocks the removal
 - if the local cache store cannot be opened at launch, the old files are quarantined (protected, backup-excluded, one generation), saved gateways are salvaged into a fresh store when readable, a type-only diagnostics entry is recorded, and the Gateways tab shows a non-blocking notice; the store is versioned (`FleetSchemaV1`) so existing installs open unchanged
-- password/session, API key, and token authentication where supported; OAuth-only provider sign-in remains tracked in #61
+- sign-in strategies for a manually added gateway: None, Session Token, Bearer Token, Loopback Token, Username & Password, and Sign in with OAuth (native PKCE in the system browser, offered when the gateway's `/api/status` lists `native_pkce` in `auth_flows`; tokens kept in the Keychain; #201). Paired gateways use a Fleet device credential. Issue #61 stays open only for live staging acceptance
+- a gateway that drops is retried with fast backoff, then probed every 30 seconds while the app is in the foreground, so it reconnects on its own when it returns (#222); see [`connection-recovery.md`](connection-recovery.md)
 - connection lifecycle and reconnect controls
 - multi-gateway roster aggregation
 - bot and session discovery
@@ -37,11 +38,13 @@ actions use the same presence gate (Face ID with passcode fallback); child contr
 attachment. Desktop reporting requires the optional Hermes reporting plugin;
 see [setup and coverage](../integrations/hermes-liveops/README.md). Since plugin
 0.3.0 the same plugin can also send end-to-end encrypted push notifications
-(approval, clarify, turn end, cron) through the content-blind relay. This is off
-by default and needs the app's device registration (a separate work item); see
-[Push notifications](../integrations/hermes-liveops/README.md#push-notifications). Settings shows
-Push only in builds that set `FLEET_PUSH_RELAY_URL` (or on an install that
-already turned it on), so builds with no relay don't offer it.
+(approval, clarify, turn end, cron) through the content-blind relay. The app's
+device registration shipped in #240, but Settings shows Push only in builds that
+set `FLEET_PUSH_RELAY_URL` (or on an install that already turned it on). Build
+104 leaves it empty, so push is not offered; see
+[Push notifications](../integrations/hermes-liveops/README.md#push-notifications).
+The in-app setup link targets the `fleet-liveops-v0.3.0` release, which is not
+published yet (only `fleet-liveops-v0.2.0` is).
 
 ## Code blocks in assistant replies
 
@@ -79,8 +82,10 @@ same palette. The card shows:
   how many bots need you and how many are working, per gateway on the medium
   size. It reads the app's redacted snapshot (counts and gateway names, "Gateway
   N" while App Lock is on), never the network, and opens the approvals inbox
-  when something needs you. It shows live data once the shared App Group is on
-  (`docs/extension-kit.md`); until then it asks you to open the app.
+  when something needs you. Families: `systemSmall`, `systemMedium`,
+  `accessoryCircular`, `accessoryRectangular`, `accessoryInline`; a 30-minute
+  backstop refresh. The shared App Group is on in build 104 (#244), so it shows
+  live counts (`docs/extension-kit.md`).
 - create and resume sessions
 - stream assistant output and tool activity
 - reconnect and recover missed events
@@ -160,7 +165,7 @@ same palette. The card shows:
   explicit failure, an interrupt, or a transport drop; the delivered image
   takes its place
 
-Very long conversations use a bounded display window while retaining authoritative cached history separately.
+Very long conversations use a bounded display window while retaining authoritative cached history separately. A chat whose history arrives as an `omit_messages` skeleton opens from its most recent page and offers **Load earlier**, using `GET /api/sessions/{id}/messages` when the gateway exposes it (#231); this also avoids the build 103 "Reasoning rows only" problem (#238).
 
 ## Bot Mode
 
@@ -225,20 +230,34 @@ Settings > Notifications turns on on-device notifications for new inbox items
   long command and a Face ID or passcode check, and both happen in the app.
 - Questions, sudo, and secret prompts open the item when tapped. They have no
   actions, because an answer needs the typed value.
-- Build 99 has local notifications only. Remote push (the relay described in
-  `docs/notification-routing.md`) is deferred.
+- Delivery needs an open gateway connection. With App Lock on (the default)
+  the app closes its sockets as soon as it goes to the background, so these
+  notifications arrive only while the app is in the foreground. With App Lock
+  off the sockets stay open for 25 seconds after backgrounding (#239).
+- Remote push (#240, through the relay in `docs/push-relay-self-host.md`) is
+  built but hidden: build 104 sets no relay URL.
 
 ## Settings and About
 
-Settings is a top-level destination for appearance and accent pickers, app security, local data, gateway management, problem reporting, and server connection setup. About carries the app identity, version, Terms of Use, Privacy Policy, and support links. See [`settings-and-about-tabs.md`](settings-and-about-tabs.md) for the destination ownership summary.
+Settings is a top-level destination for Appearance, Theme (Fleet, Violet, Ocean, Orchid, Graphite) and App Icon (Fleet, Midnight, Violet, Graphite, Silver), Security (App Lock, CarPlay While Locked), Manage Gateways, Data & Storage, Report a Problem, Notifications, Connect Another Server and About. Push appears only in builds with a relay URL. Every setting and its default is listed in [`user-guide/settings-security-and-privacy.md`](user-guide/settings-security-and-privacy.md). About carries the app identity, version, Terms of Use, Privacy Policy, and support links. See [`settings-and-about-tabs.md`](settings-and-about-tabs.md) for the destination ownership summary.
 
 ## Voice
 
 Voice input and spoken replies are implemented on the iOS device. Recognized text is submitted through the normal conversation path; the client does not invent a remote-audio gateway protocol when one is not available.
 
-Hands-free voice mode (conversation menu, or long-press the mic) runs a back-and-forth loop: listen, send what was heard, speak the reply, listen again. Replies are spoken a whole sentence at a time with markdown, code blocks and URLs left out, in the best installed voice for the device language. Tap the hands-free bar while listening to send right away, or while speaking to cut in. Hands-free pauses with a banner after three listens that hear nothing. The audio session uses Bluetooth routes (AirPods, car audio) and stays active for the whole hands-free conversation, with the `audio` background mode so it can continue with the screen locked.
+Hands-free voice mode (the composer's **+** menu, long-press the mic, or the one-tap waveform button in an empty composer) runs a back-and-forth loop: listen, send what was heard, speak the reply, listen again. Replies are spoken a whole sentence at a time with markdown, code blocks and URLs left out, in the best installed voice for the device language. Tap the hands-free bar while listening to send right away, or while speaking to cut in. Hands-free pauses with a banner after three listens that hear nothing. The audio session uses Bluetooth routes (AirPods, car audio) and stays active for the whole hands-free conversation, with the `audio` background mode so it can continue with the screen locked.
+
+With App Lock on (the default) the app closes its gateway sockets when it goes to the background, so hands-free with the screen locked and no CarPlay has not been confirmed to keep receiving replies; this needs a device check.
 
 Speech-recognition behavior can vary by locale and platform capability.
+
+## CarPlay
+
+On iOS 26.4 and later the app offers a CarPlay voice screen built on hands-free voice mode (#235): Talk, Send, Skip, Stop and Try Again, with spoken replies and no message text on the car screen. An Agents list groups bots by machine with avatars and Talking now, Busy or Offline states, and a Chats list offers New Chat and the 8 most recent chats (#237). While App Lock is locked the car shows "Locked by App Lock" unless Settings › Security › **CarPlay While Locked** is on (default off; turning it on needs a presence check).
+
+## Tool risk badges
+
+When the gateway sends `tool.output_risk`, tool rows and approval cards show a Low, Medium or High badge (#236).
 
 ## Security and privacy behavior
 

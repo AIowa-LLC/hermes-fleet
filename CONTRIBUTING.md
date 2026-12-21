@@ -31,7 +31,10 @@ bash scripts/public_safety_guard.sh
 gitleaks detect --source . --no-git
 ```
 
-`make validate` is the fast local development loop. Before opening a pull
+`make dev-check` is the fast local development loop (static guards, a simulator
+build, package tests and the UI suites selected from your diff; see
+[`docs/dev-loop.md`](docs/dev-loop.md)). `make validate` generates the project,
+builds and runs the unit and core tests. Before opening a pull
 request, run the authoritative broad repository/CI validation gate instead:
 
 ```sh

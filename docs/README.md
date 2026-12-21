@@ -29,6 +29,8 @@ the v0.1 document deferred or excluded.
 ## Start here
 
 - [`architecture.md`](architecture.md) - module boundaries, runtime composition, data flow, and known architectural work
+- [`user-guide/`](user-guide/README.md) - end-user guide, one page per area, written to be copied onto the website
+- [`website/`](website/README.md) - what the public website's docs are missing or get wrong, and how to update them
 - [`features.md`](features.md) - current user-facing and management surfaces
 - [`navigation.md`](navigation.md) - top-level destinations, screen ownership, and navigation restoration
 - [`groups-tab.md`](groups-tab.md) - Groups destination and room ownership
