@@ -23,7 +23,7 @@ case "$package" in
   FleetNetworking) expected=833 ;;
   FleetPersistence) expected=74 ;;
   FleetSecurity) expected=83 ;;
-  FleetClientKit) expected=63 ;;
+  FleetClientKit) expected=68 ;;
   FleetWatchKit) expected=96 ;;
   *) echo "unexpected package: $package" >&2; exit 65 ;;
 esac
