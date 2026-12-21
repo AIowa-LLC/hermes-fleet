@@ -38,6 +38,14 @@ public enum FleetInboxPresentation {
         items.reduce(0) { $0 + ($1.status == .pending ? 1 : 0) }
     }
 
+    /// Pending items per owning gateway (gateways with none are left out).
+    /// Feeds the widget's "needs you" count, so it matches the Inbox.
+    public static func pendingCountsByGateway(_ items: [InboxItem]) -> [GatewayID: Int] {
+        items.reduce(into: [:]) { counts, item in
+            if item.status == .pending { counts[item.agent.gatewayID, default: 0] += 1 }
+        }
+    }
+
     // MARK: Row copy
 
     public static func symbol(for kind: InboxItemKind) -> String {

@@ -269,19 +269,29 @@ final class ExtensionKitTests: XCTestCase {
         let gateways = [FleetGateway(id: id, displayName: "Synthetic Box")]
         let working = [FleetBot(route: Route(gatewayID: id, profileSlug: ProfileSlug(rawValue: "default")),
                                 displayName: "Default", activity: .working)]
+        func roster(_ bots: [FleetBot]) -> FleetRosterSnapshot {
+            FleetRosterSnapshot(roster: FleetRoster(gateways: gateways, bots: bots),
+                                gatewayOutcomes: [id: .loaded(profileCount: bots.count)])
+        }
         let now = Date(timeIntervalSince1970: 1_800_000_000)
 
-        XCTAssertTrue(publisher.publish(gateways: gateways, bots: working, appLockEnabled: false, now: now))
-        XCTAssertFalse(publisher.publish(gateways: gateways, bots: working, appLockEnabled: false,
+        XCTAssertTrue(publisher.publish(gateways: gateways, roster: roster(working), appLockEnabled: false, now: now))
+        XCTAssertFalse(publisher.publish(gateways: gateways, roster: roster(working), appLockEnabled: false,
                                          now: now.addingTimeInterval(60)), "nothing changed")
-        XCTAssertTrue(publisher.publish(gateways: gateways, bots: [], appLockEnabled: false,
+        XCTAssertTrue(publisher.publish(gateways: gateways, roster: roster([]), appLockEnabled: false,
                                         now: now.addingTimeInterval(120)))
-        XCTAssertTrue(publisher.publish(gateways: gateways, bots: [], appLockEnabled: true,
-                                        now: now.addingTimeInterval(180)), "App Lock hides names")
-        XCTAssertEqual(reloads, 3)
+        XCTAssertTrue(publisher.publish(gateways: gateways, roster: roster([]), pendingApprovals: [id: 1],
+                                        appLockEnabled: false, now: now.addingTimeInterval(150)),
+                      "a new approval in the Inbox reaches the widget")
+        XCTAssertTrue(publisher.publish(gateways: gateways, roster: roster([]), pendingApprovals: [id: 1],
+                                        appLockEnabled: true, now: now.addingTimeInterval(180)), "App Lock hides names")
+        XCTAssertEqual(reloads, 4)
 
         let snapshot = try XCTUnwrap(try services.snapshotStore.read())
         XCTAssertEqual(snapshot.gateways.first?.displayLabel, "Gateway 1")
+        XCTAssertEqual(snapshot.gateways.first?.reachability, .online,
+                       "a gateway that answered reads online even with no bots working")
+        XCTAssertEqual(snapshot.gateways.first?.needsAttentionCount, 1)
         let raw = String(decoding: try Data(contentsOf: services.snapshotStore.fileURL), as: UTF8.self)
         XCTAssertFalse(raw.contains("synthetic-box"), "the gateway id never reaches the widget")
     }

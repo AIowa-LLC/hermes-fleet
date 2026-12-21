@@ -62,6 +62,10 @@ final class InboxPresentationTests: XCTestCase {
         XCTAssertEqual(sections.pending.map(\.requestID), ["p-new", "p-old"])
         XCTAssertEqual(sections.history.map(\.requestID), ["h-b", "h-a"])
         XCTAssertEqual(FleetInboxPresentation.pendingCount([oldPending, olderResolved, newPending]), 2)
+        XCTAssertEqual(
+            FleetInboxPresentation.pendingCountsByGateway([oldPending, olderResolved, newPending]),
+            [workstation: 2], "the widget's needs-you count matches the Inbox")
+        XCTAssertEqual(FleetInboxPresentation.pendingCountsByGateway([olderResolved]), [:])
     }
 
     // MARK: Row copy

@@ -91,7 +91,7 @@ private struct HealthRowView: View {
 
     var body: some View {
         let stats = environment.healthStats[gateway.id]
-        let state = environment.connectionStates[gateway.id] ?? .idle
+        let state = environment.displayedConnectionState(for: gateway.id) ?? .idle
 
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {

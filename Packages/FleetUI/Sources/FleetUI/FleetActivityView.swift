@@ -131,7 +131,7 @@ private struct ActivityRowView: View {
 
     /// Live observable state (falls back to the persisted "last known").
     private var liveStatus: FleetStatus {
-        if let state = environment.connectionStates[gateway.id] {
+        if let state = environment.displayedConnectionState(for: gateway.id) {
             switch state {
             case .connected: return .online
             case .connecting: return .waiting

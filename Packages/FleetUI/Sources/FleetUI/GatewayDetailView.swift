@@ -13,7 +13,7 @@ struct GatewayDetailView: View {
     @State private var terminalGatewayID: GatewayID?
 
     private var gateway: FleetGateway? { environment.gateway(for: gatewayID) }
-    private var connectionState: GatewayConnectionState { environment.connectionStates[gatewayID] ?? .idle }
+    private var connectionState: GatewayConnectionState { environment.displayedConnectionState(for: gatewayID) ?? .idle }
     private var needsAuth: Bool {
         if case .failed(.authenticationRequired) = connectionState { return true }
         return false

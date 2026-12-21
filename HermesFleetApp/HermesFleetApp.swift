@@ -199,14 +199,18 @@ struct HermesFleetApp: App {
         }
         .onChange(of: environment.rosterSnapshot) { _, _ in publishWidgets() }
         .onChange(of: environment.gateways) { _, _ in publishWidgets() }
+        .onChange(of: FleetInboxPresentation.pendingCountsByGateway(environment.inbox.items)) { _, _ in
+            publishWidgets()
+        }
     }
 
-    /// Hand the widgets the current fleet: per-gateway counts only, with
-    /// names hidden while App Lock is on.
+    /// Hand the widgets the current fleet: per-gateway counts and whether
+    /// each gateway answered, with names hidden while App Lock is on.
     private func publishWidgets() {
         widgetPublisher.publish(
             gateways: environment.gateways,
-            bots: environment.rosterSnapshot.map { Array($0.roster.allBots) } ?? [],
+            roster: environment.rosterSnapshot,
+            pendingApprovals: FleetInboxPresentation.pendingCountsByGateway(environment.inbox.items),
             appLockEnabled: lockController.isEnabled)
     }
 

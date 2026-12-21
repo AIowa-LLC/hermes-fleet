@@ -52,9 +52,11 @@ struct FleetStatusProvider: TimelineProvider {
         contentHidden: false,
         gateways: [
             ExtensionSnapshot.Gateway(handle: "sample-handle-000001", displayLabel: "Workstation",
-                                      runningCount: 2, needsAttentionCount: 1, onlineCount: 3),
+                                      runningCount: 2, needsAttentionCount: 1, onlineCount: 3,
+                                      reachability: .online),
             ExtensionSnapshot.Gateway(handle: "sample-handle-000002", displayLabel: "Laptop",
-                                      runningCount: 0, needsAttentionCount: 0, onlineCount: 2),
+                                      runningCount: 0, needsAttentionCount: 0, onlineCount: 2,
+                                      reachability: .online),
         ])
 }
 

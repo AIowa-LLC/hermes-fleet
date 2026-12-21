@@ -138,7 +138,9 @@ Do not commit provisioning profiles, signing identities, or team identifiers.
 - **Transcript cache**: unchanged (`NSFileProtectionComplete`, app-private).
 - **Snapshot**: `extension-snapshot.v1.json` in the shared container. Contains only
   an opaque gateway handle, a short label, coarse counts (running, needs attention,
-  online), timestamps, `contentHidden`, and the schema version. Never transcript
+  online), whether the app last reached the gateway (`online`, `unreachable` or
+  `unknown`; optional, so older snapshots without it still read), timestamps,
+  `contentHidden`, and the schema version. Never transcript
   text, commands, hostnames, tokens, or session titles. The handle is random and
   app-assigned because a `GatewayID` can embed host and port.
   - Protection class `completeUntilFirstUserAuthentication`: widgets, Live
