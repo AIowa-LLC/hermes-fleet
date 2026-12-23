@@ -90,6 +90,14 @@ struct GatewayFormSheet: View {
                             .accessibilityIdentifier("fleet.gateways.form.endpoint")
                         pasteButton("fleet.gateways.form.paste.endpoint", into: $draftStore.endpointText)
                     }
+                    if !draftStore.endpointText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                       endpointURL == nil {
+                        Text("Enter an http:// or https:// address with a host.")
+                            .font(.footnote)
+                            .foregroundStyle(FleetTheme.statusDestructive)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("fleet.gateways.form.endpoint.error")
+                    }
                 } header: {
                     Text("Gateway")
                         .foregroundStyle(theme.textSecondary)
@@ -273,7 +281,7 @@ struct GatewayFormSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(saveButton) { save() }
                         .disabled(!isValid || isSaving)
-                        .foregroundStyle(theme.highlight)
+                        .tint(isValid && !isSaving ? theme.highlight : theme.textSecondary)
                         .accessibilityIdentifier("fleet.gateways.form.save")
                 }
             }

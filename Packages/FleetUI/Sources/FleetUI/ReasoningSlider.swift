@@ -64,7 +64,7 @@ public final class ReasoningViewModel {
             displayWord = state.level?.label ?? (state.rawValue.isEmpty ? "—" : state.rawValue)
             errorMessage = nil
         } catch {
-            errorMessage = Self.message(for: error, action: "reading")
+            errorMessage = Self.message(for: error, action: "read")
         }
     }
 
@@ -115,7 +115,7 @@ public final class ReasoningViewModel {
         } catch {
             level = previous
             displayWord = previousWord
-            errorMessage = Self.message(for: error, action: "setting")
+            errorMessage = Self.message(for: error, action: "set")
         }
     }
 

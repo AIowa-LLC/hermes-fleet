@@ -732,6 +732,35 @@ final class BotManagementTests: XCTestCase {
 
     // MARK: - W3 review finding 2: production partial-save retry path
 
+    /// A portrait-only edit must not erase metadata decoded into the sheet's
+    /// baseline. Exercise the same outgoing-edit builder used by Save.
+    func testAvatarOnlySavePreservesExistingTitleAndPinnedMetadata() {
+        let existing = BotModeMetadata(title: "QA Pinned Fixture", pinned: true)
+        var draft = BotAvatarAppearanceDraft.seeded(from: existing, hasAvatar: false)
+        draft.stageReplacement(data: Data([0x89, 0x50, 0x4E, 0x47]))
+        let input = EditBotSheet.SaveInput(
+            avatarDraft: draft,
+            baselineMetadata: existing,
+            metadataRevision: 1,
+            title: "QA Pinned Fixture",
+            descriptionText: "",
+            initialDescriptionText: "",
+            hidden: false,
+            pinned: true,
+            sectionID: nil,
+            soul: "",
+            model: "",
+            provider: "",
+            draftDescription: nil,
+            loadedDescription: nil,
+            previousMetadataRaw: nil)
+
+        let edit = EditBotSheet.outgoingEdit(input)
+        XCTAssertEqual(edit.metadata?.title, "QA Pinned Fixture")
+        XCTAssertEqual(edit.metadata?.pinned, true)
+        XCTAssertEqual(edit.metadata?.imageKind, "photo")
+    }
+
     /// ACCEPTANCE (W3 review finding 2), through the ACTUAL production
     /// save-building path (`EditBotSheet.SaveInput` + `outgoingEdit` +
     /// `reseedAfterPartialFailure` — the exact functions `save()` calls):
@@ -785,7 +814,7 @@ final class BotManagementTests: XCTestCase {
             loadedDescription: loadedDescription,
             previousMetadataRaw: nil)
 
-        // (1) The production save builder produces the first edit: the
+        // The production save builder produces the first edit: the
         // appearance metadata IS dirty (staged replacement → "photo").
         let edit1 = EditBotSheet.outgoingEdit(input1)
         XCTAssertNotNil(edit1.metadata, "first save must carry the appearance metadata")

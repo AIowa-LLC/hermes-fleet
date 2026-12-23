@@ -431,7 +431,7 @@ struct ConversationComposer: View {
             Text("Voice needs microphone + speech recognition access. Enable them in Settings to transcribe.")
                 .font(.caption)
                 .foregroundStyle(theme.textPrimary)
-                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Button {
                 if let url = URL(string: UIApplication.openSettingsURLString) {

@@ -146,6 +146,39 @@ final class AssistantRichTextTests: XCTestCase {
         XCTAssertEqual(config.thematicBreakColor, theme.border)
     }
 
+    func testAppearanceTransitionRecreatesCapturedMarkdownRenderer() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Packages/FleetUI/Sources/FleetUI/AssistantRichTextView.swift"),
+            encoding: .utf8)
+
+        XCTAssertTrue(source.contains(".id(theme.isDarkAppearance)"),
+                      "appearance changes must recreate the renderer holding resolved Markdown colors")
+    }
+
+    func testCompletedRoomReplyReplaysAfterRendererRemount() async {
+        let source = AssistantRichTextStreamSource(identity: "room", snapshot: "reply", isStreaming: false)
+        for _ in 0..<2 {
+            var reader = source.text.makeAsyncIterator()
+            let value = await reader.next()
+            XCTAssertEqual(value, "reply")
+        }
+    }
+
+    func testAppearanceRemountGetsCurrentStreamSnapshot() async {
+        let source = AssistantRichTextStreamSource(identity: "answer", snapshot: "first", isStreaming: true)
+        var original = source.text.makeAsyncIterator()
+        source.publish("latest")
+        let received = await original.next()
+        XCTAssertEqual(received, "latest")
+        var replacement = source.text.makeAsyncIterator()
+        source.finish()
+        let replay = await replacement.next()
+        XCTAssertEqual(replay, "latest")
+    }
+
     func testStreamingSourceCarriesFullSnapshotsWithoutRecreatingIdentity() async {
         let snapshots = [
             "**bo",

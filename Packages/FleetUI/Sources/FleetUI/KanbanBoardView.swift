@@ -195,6 +195,8 @@ public struct KanbanBoardView: View {
                 // Compact nav bars overflow trailing items into the system
                 // More bucket when the set does not fit; keep the picker
                 // narrow so Add Card and the board menu stay on the bar.
+                // (Tradeoff accepted for build 106: long board names may
+                // truncate in the picker instead of hiding primary actions.)
                 .lineLimit(1)
                 .frame(maxWidth: 110)
             }
@@ -216,7 +218,11 @@ public struct KanbanBoardView: View {
                             streamBanner(model)
                             noticeBars(model)
                             if snapshot.totalCards == 0 {
-                                emptyBoardContent(model)
+                                if model.hasNoFilteredMatches {
+                                    noFilteredMatchesContent(model)
+                                } else {
+                                    emptyBoardContent(model)
+                                }
                             } else {
                                 // ONE branch (not an if/else fork): a
                                 // LazyVStack keeps its cached children when
@@ -418,6 +424,22 @@ public struct KanbanBoardView: View {
                 .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("kanban.board.empty.add")
             }
+        }
+    }
+
+    private func noFilteredMatchesContent(_ model: KanbanBoardViewModel) -> some View {
+        VStack(alignment: .leading, spacing: FleetTheme.spacingMd) {
+            FleetNoticeBar(
+                "No matching cards. The board has \(model.snapshot?.totalCards ?? 0) cards.",
+                systemImage: "line.3.horizontal.decrease.circle",
+                id: "kanban.board.no-filter-matches")
+            Button {
+                model.clearFilters()
+            } label: {
+                Label("Clear filters", systemImage: "xmark.circle")
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("kanban.board.filters.clear")
         }
     }
 

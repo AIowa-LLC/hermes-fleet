@@ -435,16 +435,16 @@ public enum CacheStoreProtection {
         try LocalFileProtection.apply(to: url)
     }
 
-    /// Strictly protect the primary store, then best-effort protect any
-    /// existing SQLite sidecars. New sidecars inherit the already-protected
-    /// parent directory; re-running after writes catches files created later.
+    /// Strictly protect the directory, primary store, and any existing SQLite
+    /// sidecars. New sidecars inherit the protected directory; re-running after
+    /// writes catches files created later.
     public static func applyStoreFamily(to storeURL: URL) throws {
-        _ = applyBestEffort(to: storeURL.deletingLastPathComponent())
+        try apply(to: storeURL.deletingLastPathComponent())
         try apply(to: storeURL)
         for suffix in ["-wal", "-shm"] {
             let sidecar = URL(fileURLWithPath: storeURL.path + suffix)
             guard FileManager.default.fileExists(atPath: sidecar.path) else { continue }
-            _ = applyBestEffort(to: sidecar)
+            try apply(to: sidecar)
         }
     }
 
@@ -518,7 +518,20 @@ public struct CacheStoreProtectionReport: Sendable, Equatable {
     }
 
     public var diagnosticsDetail: String {
-        let unprotected = entries.filter { !$0.isProtected }.map(\.role)
+        guard !entries.isEmpty else { return "local cache protection incomplete (no entries)" }
+        let unprotected = entries.filter { !$0.isProtected }.map { entry in
+            let attributes = entry.attributes
+            var failures: [String] = []
+            if attributes.backupExcluded != true {
+                failures.append(attributes.backupExcluded == nil ? "backup unknown" : "backup included")
+            }
+            #if os(iOS)
+            if attributes.protectionClass != FileProtectionType.complete.rawValue {
+                failures.append(attributes.protectionClass == nil ? "class unknown" : "class not complete")
+            }
+            #endif
+            return entry.role + ":" + failures.joined(separator: "/")
+        }
         guard !unprotected.isEmpty else { return "local cache protection verified" }
         return "local cache protection incomplete (\(unprotected.joined(separator: ", ")))"
     }

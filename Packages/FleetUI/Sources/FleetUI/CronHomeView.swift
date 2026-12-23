@@ -390,7 +390,7 @@ struct CronGatewayJobs: View {
 
     var body: some View {
         Group {
-            if let model, let profile = resolvedProfile {
+            if let model, let profile = resolvedProfile, model.lastProfile == profile.rawValue {
                 jobsList(model: model, profile: profile)
             } else if requiresSelection {
                 profileChooser
@@ -526,8 +526,12 @@ struct CronGatewayJobs: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, FleetTheme.spacingSm)
                     .accessibilityIdentifier("cron.section.error.\(gatewayID.rawValue)")
+            } else if !model.hasLoadedJobs {
+                Button("Retry loading jobs") {
+                    Task { await model.start(profile: profile.rawValue) }
+                }
             } else if model.jobs.isEmpty {
-                emptyJobs
+                emptyJobs(profile: profile)
             } else {
                 ForEach(model.jobs) { job in
                     CronJobRow(
@@ -551,14 +555,20 @@ struct CronGatewayJobs: View {
         }
     }
 
-    private var emptyJobs: some View {
+    private func emptyJobs(profile: ProfileSlug) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Label(gatewayName, systemImage: "server.rack")
                 .font(FleetTheme.sectionHeaderFont)
                 .foregroundStyle(theme.textSecondary)
-            Text("No cron jobs on this profile yet.")
+            Text("No jobs on \(profile.rawValue) yet.")
                 .font(FleetTheme.secondaryFont)
                 .foregroundStyle(theme.textMuted)
+            if candidates.count > 1 {
+                Button("Choose another profile") {
+                    resolvedProfile = nil
+                }
+                .buttonStyle(.bordered)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, FleetTheme.spacingSm)
@@ -607,14 +617,17 @@ struct CronGatewayJobs: View {
         // view that no longer exists.
         guard isSectionLive, !Task.isCancelled else { return }
         let next = CronSectionCache.shared.model(for: gatewayID, seam: seam)
-        model = next
         if !hasRetainedModel {
             hasRetainedModel = true
             CronSectionCache.shared.retain(gatewayID)
         }
-        if forceReload || next.jobs.isEmpty {
+        if forceReload || next.lastProfile != profile.rawValue || next.jobs.isEmpty {
+            // Keep the loading row mounted during the read. Publishing the model
+            // earlier replaces that row and cancels its own SwiftUI task.
             await next.start(profile: profile.rawValue)
         }
+        guard isSectionLive, !Task.isCancelled, resolvedProfile == profile else { return }
+        model = next
     }
 }
 

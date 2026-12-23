@@ -59,6 +59,8 @@ struct GroupsHomeView: View {
                         Text(gateway.displayName).tag(Optional(gateway.id))
                     }
                 }
+                .pickerStyle(.menu)
+                .tint(theme.textPrimary)
                 .accessibilityIdentifier("fleet.groups.gateway-filter")
             }
             if groups.isEmpty && archiveRooms.isEmpty {

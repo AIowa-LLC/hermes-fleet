@@ -138,6 +138,10 @@ private struct AssistantRichTextProseSegment: View {
                 theme: theme,
                 reduceMotion: reduceMotion,
                 dynamicTypeSize: dynamicTypeSize))
+        // The Markdown library captures resolved colors in its renderer. A
+        // system-appearance transition can otherwise leave it holding the old
+        // theme even though SwiftUI recomputed this configuration.
+        .id(theme.isDarkAppearance)
         // A row identity is stable for a message. If SwiftUI ever reuses this
         // view for a different row, the renderer controller is replaced only
         // at that identity boundary, never for an ordinary text snapshot.
@@ -404,60 +408,78 @@ public enum AssistantRichTextMarkdownSafety {
 /// Stable full-snapshot source consumed by `StreamedMarkdownView`.
 /// `bufferingNewest(1)` intentionally coalesces bursts of deltas while the
 /// renderer is parsing; the newest complete snapshot is always authoritative.
-final class AssistantRichTextStreamSource: StreamedMarkdownSource {
-    private var stream: AsyncStream<String>
-    private var continuation: AsyncStream<String>.Continuation
+final class AssistantRichTextStreamSource: StreamedMarkdownSource, @unchecked Sendable {
+    // The renderer restarts on reappearance and palette changes. AsyncStream
+    // consumes its buffer, so give each reader its own replay and cancellation.
+    private let lock = NSLock()
+    private var readers: [UUID: AsyncStream<String>.Continuation] = [:]
+    private var snapshot: String
+    private var finished: Bool
+    private var rowID: String
+    private var updates = 0
+    var identity: String { lock.withLock { rowID } }
+    var snapshotUpdateCount: Int { lock.withLock { updates } }
+    var latestSnapshot: String { lock.withLock { snapshot } }
+    var isFinished: Bool { lock.withLock { finished } }
 
-    private(set) var identity: String
-    private(set) var latestSnapshot: String
-    private(set) var snapshotUpdateCount = 0
-    private(set) var isFinished = false
-
-    var text: AsyncStream<String> { stream }
-
-    init(identity: String, snapshot: String, isStreaming: Bool) {
-        self.identity = identity
-        self.latestSnapshot = snapshot
+    var text: AsyncStream<String> {
         let pair = AsyncStream<String>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        self.stream = pair.stream
-        self.continuation = pair.continuation
-        continuation.yield(snapshot)
-        if !isStreaming {
-            continuation.finish()
-            isFinished = true
+        let id = UUID()
+        lock.withLock {
+            pair.continuation.yield(snapshot)
+            if finished {
+                pair.continuation.finish()
+            } else {
+                readers[id] = pair.continuation
+            }
         }
+        pair.continuation.onTermination = { [weak self] _ in
+            self?.removeReader(id)
+        }
+        return pair.stream
     }
 
-    func publish(_ snapshot: String) {
-        guard !isFinished, snapshot != latestSnapshot else { return }
-        latestSnapshot = snapshot
-        snapshotUpdateCount += 1
-        continuation.yield(snapshot)
+    private func removeReader(_ id: UUID) {
+        lock.withLock { readers[id] = nil }
+    }
+
+    init(identity: String, snapshot: String, isStreaming: Bool) {
+        rowID = identity
+        self.snapshot = snapshot
+        finished = !isStreaming
+    }
+
+    func publish(_ value: String) {
+        let current = lock.withLock { () -> [AsyncStream<String>.Continuation] in
+            guard !finished, value != snapshot else { return [] }
+            snapshot = value
+            updates += 1
+            return Array(readers.values)
+        }
+        for reader in current { reader.yield(value) }
     }
 
     func finish() {
-        guard !isFinished else { return }
-        isFinished = true
-        continuation.finish()
+        let current = lock.withLock {
+            finished = true
+            defer { readers.removeAll() }
+            return Array(readers.values)
+        }
+        for reader in current { reader.finish() }
     }
 
-    func cancel() {
-        finish()
-    }
+    func cancel() { finish() }
 
     func replace(identity: String, snapshot: String, isStreaming: Bool) {
-        cancel()
-        self.identity = identity
-        self.latestSnapshot = snapshot
-        self.snapshotUpdateCount = 0
-        self.isFinished = false
-        let pair = AsyncStream<String>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        self.stream = pair.stream
-        self.continuation = pair.continuation
-        continuation.yield(snapshot)
-        if !isStreaming {
-            finish()
+        let current = lock.withLock {
+            rowID = identity
+            self.snapshot = snapshot
+            updates = 0
+            finished = !isStreaming
+            defer { readers.removeAll() }
+            return Array(readers.values)
         }
+        for reader in current { reader.finish() }
     }
 }
 

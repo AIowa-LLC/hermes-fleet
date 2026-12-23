@@ -84,6 +84,20 @@ final class FOS5BotsGroupsChatsUITests: XCTestCase {
 
     // MARK: 2. Scope picker
 
+    func testEmptySearchCanRecoverRoster() throws {
+        let app = launch()
+        let bot = firstMatch(in: app, identifier: "fleet.roster.row.workstation#researcher")
+        XCTAssertTrue(bot.waitForExistence(timeout: 10))
+        let search = app.searchFields.firstMatch
+        if !search.isHittable { app.swipeDown() }
+        search.tap()
+        search.typeText("zznomatch105")
+        let clear = app.buttons["Clear Filters"].firstMatch
+        XCTAssertTrue(clear.waitForExistence(timeout: 5))
+        clear.tap()
+        XCTAssertTrue(bot.waitForExistence(timeout: 5))
+    }
+
     func testScopePickerFiltersBotsAndGroups() throws {
         let app = launch()
         XCTAssertTrue(
@@ -285,6 +299,22 @@ final class FOS5BotsGroupsChatsUITests: XCTestCase {
         XCTAssertTrue(firstMatch(in: app, identifier: "fleet.drawer").waitForExistence(timeout: 5))
         XCTAssertFalse(firstMatch(in: app, identifier: "fleet.drawer.recent.workstation#default/workstation.default.s2").exists,
                        "Chats archive also hides the drawer row")
+
+        app.buttons["fleet.drawer.destination.chats"].firstMatch.tap()
+        let search = app.searchFields["Conversations and bots"].firstMatch
+        if !search.isHittable { app.swipeDown() }
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("Replay plan review")
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.swipeLeft()
+        let restore = app.buttons["Unarchive"].firstMatch
+        XCTAssertTrue(restore.waitForExistence(timeout: 5), "Search must allow restoring archived matches")
+        restore.tap()
+        app.terminate()
+        app.launch()
+        UITabNavigation.selectTab(app, label: "Chats")
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "Restored session must persist outside search")
     }
 
     /// Build 96 feedback evidence: Pin/Delete swipe icons rendered blank.
@@ -631,6 +661,33 @@ final class FOS5BotsGroupsChatsUITests: XCTestCase {
         roomShot.name = "build44-cross-gateway-group-chat"
         roomShot.lifetime = .keepAlways
         add(roomShot)
+    }
+
+    func testDrawerAndAppearanceAtAccessibility4() throws {
+        let app = XCUIApplication()
+        self.app = app
+        app.launchEnvironment["HERMES_FLEET_NAV_RESET"] = "1"
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXL"]
+        app.launch()
+        _ = UITabNavigation.openDrawer(app)
+        let scheduled = app.buttons["fleet.drawer.destination.cron"].firstMatch
+        let inbox = app.buttons["fleet.drawer.destination.inbox"].firstMatch
+        let footer = app.buttons["fleet.drawer.new-chat"].firstMatch
+        XCTAssertTrue(scheduled.waitForExistence(timeout: 5))
+        XCTAssertTrue(footer.waitForExistence(timeout: 5))
+        attachShot("ax4-drawer")
+        let chats = app.buttons["fleet.drawer.destination.chats"].firstMatch
+        let fits = scheduled.frame.height <= chats.frame.height + 3
+        XCTAssertTrue(inbox.waitForExistence(timeout: 5))
+        let visible = inbox.frame.height > 0 && inbox.frame.maxY <= footer.frame.minY
+        inbox.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.descendants(matching: .any)["fleet.inbox"].firstMatch.waitForExistence(timeout: 8))
+        _ = UITabNavigation.openDrawer(app)
+        app.buttons["fleet.drawer.destination.settings"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["fleet.settings.appearance"].firstMatch.waitForExistence(timeout: 8))
+        attachShot("ax4-settings")
+        XCTAssertTrue(fits, "Scheduled should fit a single row")
+        XCTAssertTrue(visible, "Inbox must clear the pinned footer")
     }
 
     func testGroupsHomeHeaderAtAccessibility5() throws {

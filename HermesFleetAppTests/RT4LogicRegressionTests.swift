@@ -1,6 +1,6 @@
 import XCTest
 import FleetCore
-import FleetUI
+@testable import FleetUI
 
 /// RT4 regression tests for the UX/reliability polish findings that are pure
 /// logic (no VM/network): P2-5 roster section building, P2-7 VoiceOver
@@ -78,6 +78,22 @@ final class RT4LogicRegressionTests: XCTestCase {
         XCTAssertEqual(sections.count, 1, "the outage section must survive")
         XCTAssertNotNil(sections.first?.outage)
         XCTAssertEqual(sections.first?.gateway.id, arch.id)
+    }
+
+    func testHF105UnknownRosterCoverageDoesNotClaimNoBots() {
+        let offline = makeGateway("offline")
+        let snapshot = FleetRosterSnapshot(
+            roster: FleetRoster(gateways: [offline]),
+            gatewayOutcomes: [offline.id: .failed(status: .offline, detail: nil)])
+
+        XCTAssertFalse(FleetRosterView.rosterCoverageComplete(gateways: [offline], snapshot: snapshot))
+        XCTAssertEqual(FleetRosterView.emptyStateTitle(coverageComplete: false), "Bots unknown")
+        XCTAssertEqual(FleetRosterView.emptyStateTitle(coverageComplete: true), "No Bots")
+        XCTAssertFalse(FleetRosterView.shouldShowEmptyState(
+            hasRenderableContent: false, hasOutageSection: true),
+            "an outage section must remain visible even with no cached rows")
+        XCTAssertTrue(FleetRosterView.shouldShowEmptyState(
+            hasRenderableContent: false, hasOutageSection: false))
     }
 
     // MARK: - P2-7 VoiceOver speaker + state semantics

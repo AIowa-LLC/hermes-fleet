@@ -514,11 +514,7 @@ extension CronJobRow {
     /// Telemetry timestamps — mono caption.
     @ViewBuilder
     private var nextFireLine: some View {
-        HStack(spacing: FleetTheme.spacingSm) {
-            Image(systemName: "clock")
-                .font(.caption2)
-                .foregroundStyle(theme.textMuted)
-                .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 3) {
             Text(job.enabled
                  ? (CronTimestamp.display(job.nextRunAt) ?? "no upcoming run")
                  : "Paused")
@@ -537,10 +533,10 @@ extension CronJobRow {
             // `lastRunAt` was previously detail-only; the row now carries the
             // same datum (nothing invented: absent/unparsable renders nothing).
             if let lastRun = CronTimestamp.display(job.lastRunAt) {
-                Text("· last \(lastRun)")
+                Text("last \(lastRun)")
                     .font(FleetTheme.monoCaptionFont)
                     .foregroundStyle(theme.textMuted)
-                    .lineLimit(1)
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("cron.row.lastRun.\(job.id)")
             }
         }
@@ -550,17 +546,13 @@ extension CronJobRow {
     /// delivers and what state the server reports.
     @ViewBuilder
     private var deliveryLine: some View {
-        HStack(spacing: FleetTheme.spacingSm) {
-            Image(systemName: "paperplane")
-                .font(.caption2)
-                .foregroundStyle(theme.textMuted)
-                .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 3) {
             Text(model.deliveryLabel(for: job.deliver))
                 .font(FleetTheme.monoCaptionFont)
                 .foregroundStyle(theme.textSecondary)
-                .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("cron.row.deliver.\(job.id)")
-            Text("· \(job.displayState)")
+            Text("\(job.displayState)")
                 .font(FleetTheme.monoCaptionFont)
                 .foregroundStyle(job.isTerminalOrError ? FleetTheme.statusDestructive : theme.textMuted)
                 .accessibilityIdentifier("cron.row.state.\(job.id)")

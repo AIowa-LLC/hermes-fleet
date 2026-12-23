@@ -60,6 +60,18 @@ final class KanbanBoardSelectorViewModelTests: XCTestCase {
         XCTAssertEqual(watcher.pinnedSlugs.first, "side", "start must pin the persisted selection before the first snapshot")
     }
 
+    func testDisplayBoardNamePreservesFullShortName() async throws {
+        let watcher = SelectorWatcherDouble()
+        watcher.boards = KanbanBoardList(
+            boards: [KanbanBoardSummary(slug: "qa", name: "QA Board", isCurrent: true, total: 1)],
+            current: "qa")
+        let model = KanbanBoardViewModel(watcher: watcher)
+        await model.start()
+        defer { Task { await model.stop() } }
+
+        XCTAssertEqual(model.displayBoardName, "QA Board")
+    }
+
     // MARK: Switching
 
     func testSelectBoardPinsRefetchesAndReopensStream() async throws {

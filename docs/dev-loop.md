@@ -8,8 +8,8 @@ place. This workflow change does not grant a bypass or authorize a release.
 
 | Event | Required validation |
 | --- | --- |
-| Pull request | Static/security/project guards, package tests, hosted unit tests, and changed-area UI preflight. |
-| Merge group | The same checks on the exact combined candidate, plus critical UI smoke. |
+| Pull request | Static/security/project guards, package tests, and hosted unit tests (fast lane; UI checks run in the merge queue). |
+| Merge group | The same checks on the exact combined candidate, plus changed-area UI preflight (12 partitions) and critical UI smoke. |
 | Push to main | Static guards, package tests, and hosted units as post-merge confirmation. |
 | Nightly/manual deep run | Complete deterministic UI inventory in five shards, with an independent `Full UI Regression Gate`. |
 

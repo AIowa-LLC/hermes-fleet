@@ -104,7 +104,10 @@ final class ScriptedCronDashboard: CronDashboardProviding, @unchecked Sendable {
     // MARK: CronDashboardProviding
 
     func listJobs(profile: String?) async throws -> [CronJobRecord] {
-        unlocked { jobs }
+        if ProcessInfo.processInfo.environment["FLEET_TEST_DELAY_CRON"] == "1" {
+            try await Task.sleep(for: .milliseconds(350))
+        }
+        return unlocked { jobs }
     }
 
     func job(id: String, profile: String?) async throws -> CronJobRecord {

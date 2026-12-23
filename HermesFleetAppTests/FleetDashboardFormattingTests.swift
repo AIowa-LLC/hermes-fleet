@@ -92,6 +92,18 @@ final class FleetDashboardFormattingTests: XCTestCase {
         )
     }
 
+    func testKnownBotCountStaysUnknownWithoutAnyRosterEvidence() {
+        let gateway = FleetGateway(id: GatewayID(rawValue: "a"), displayName: "A")
+        let snapshot = FleetRosterSnapshot(
+            roster: FleetRoster(gateways: [gateway]),
+            gatewayOutcomes: [gateway.id: .failed(status: .offline, detail: nil)])
+
+        XCTAssertNil(FleetDashboardFormatting.knownBotCount(
+            gateways: [gateway], snapshot: snapshot, cachedBotsByGateway: [:]))
+        XCTAssertEqual(FleetDashboardFormatting.knownBotCount(
+            gateways: [gateway], snapshot: snapshot, cachedBotsByGateway: [gateway.id: []]), 0)
+    }
+
     // MARK: Fleet connectivity
 
     func testFleetConnectivityClasses() {

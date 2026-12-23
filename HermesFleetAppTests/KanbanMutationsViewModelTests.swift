@@ -468,6 +468,38 @@ final class KanbanMutationsViewModelTests: XCTestCase {
         XCTAssertEqual(model.filteredSnapshot?.totalCards ?? 0, 2)
     }
 
+    func testEmptyFilteredProjectionPreservesBoardCountAndCanClearFilters() async throws {
+        let op = RecordingBoardOperator()
+        let model = KanbanBoardViewModel(watcher: op, boardOperator: op)
+        await model.start()
+        defer { Task { await model.stop() } }
+
+        model.filterText = "no matching task"
+        XCTAssertEqual(model.filteredSnapshot?.totalCards, 0)
+        XCTAssertEqual(model.snapshot?.totalCards, 2)
+        XCTAssertTrue(model.hasNoFilteredMatches)
+
+        model.clearFilters()
+        XCTAssertFalse(model.hasNoFilteredMatches)
+        XCTAssertEqual(model.filteredSnapshot?.totalCards, 2)
+    }
+
+    func testSuccessfulUpdateAndDeleteRefreshBoardSnapshot() async throws {
+        let op = RecordingBoardOperator()
+        let model = KanbanBoardViewModel(watcher: op, boardOperator: op)
+        await model.start()
+        defer { Task { await model.stop() } }
+
+        await model.updateTask(
+            id: "t_1", patch: KanbanTaskPatch(priority: 4, title: "Updated card"))
+        XCTAssertEqual(model.card(id: "t_1")?.title, "Updated card")
+        XCTAssertEqual(model.card(id: "t_1")?.priority, 4)
+
+        await model.deleteTask(id: "t_1")
+        XCTAssertNil(model.card(id: "t_1"))
+        XCTAssertNil(model.mutationErrorMessage)
+    }
+
     func testCanMutateRequiresLoadedSnapshotNotJustOperator() async throws {
         let op = RecordingBoardOperator()
         let model = KanbanBoardViewModel(watcher: op, boardOperator: op)

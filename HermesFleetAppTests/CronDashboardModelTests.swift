@@ -270,6 +270,20 @@ final class CronDashboardModelTests: XCTestCase {
         ])
     }
 
+    func testFailedProfileSwitchDoesNotDisplayPreviousJobs() async {
+        let seam = ScriptedDashboard()
+        let model = CronDashboardModel(gatewayID: GatewayID(rawValue: "g1"), dashboard: seam)
+        await model.start(profile: "first")
+        XCTAssertFalse(model.jobs.isEmpty)
+        seam.failNext(CancellationError())
+        await model.start(profile: "other")
+        XCTAssertTrue(model.jobs.isEmpty, "Never report the old profile’s jobs under a new profile")
+        XCTAssertFalse(model.hasLoadedJobs)
+        await model.start(profile: "other")
+        XCTAssertTrue(model.hasLoadedJobs)
+        XCTAssertEqual(model.jobs.count, 2)
+    }
+
     func testCancelledLoadKeepsPreviousStateAndShowsNoError() async {
         for cancel: Error in [syntheticURLError(NSURLErrorCancelled), CancellationError()] {
             let seam = ScriptedDashboard()

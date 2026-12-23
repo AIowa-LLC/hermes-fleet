@@ -28,8 +28,28 @@ final class FleetWidgetSummaryTests: XCTestCase {
     }
 
     func testHeadlineFallsBackToWorkingThenQuiet() {
-        XCTAssertEqual(FleetWidgetSummary.headline(snapshot([gateway(1, "A", running: 3, online: 3)])).text, "3 bots working")
-        XCTAssertEqual(FleetWidgetSummary.headline(snapshot([gateway(1, "A", online: 2)])), .quiet)
+        var working = gateway(1, "A", running: 3, online: 3)
+        working.reachability = .online
+        var idle = gateway(1, "A", online: 2)
+        idle.reachability = .online
+        XCTAssertEqual(FleetWidgetSummary.headline(snapshot([working])).text, "3 bots working")
+        XCTAssertEqual(FleetWidgetSummary.headline(snapshot([idle])), .quiet)
+    }
+
+    func testHeadlineWarnsWhenGatewayCoverageIsUnknownOrUnreachable() {
+        func row(_ reachability: ExtensionSnapshot.Reachability?) -> ExtensionSnapshot.Gateway {
+            ExtensionSnapshot.Gateway(
+                handle: String(format: "handle%017d", 1), displayLabel: "A",
+                runningCount: 0, needsAttentionCount: 0, onlineCount: 0,
+                updatedAt: now, reachability: reachability)
+        }
+
+        for state in [ExtensionSnapshot.Reachability.unknown, .unreachable, nil] {
+            let headline = FleetWidgetSummary.headline(snapshot([row(state)]))
+            XCTAssertEqual(headline, .coverageIncomplete)
+            XCTAssertNotEqual(headline.text, "All quiet")
+        }
+        XCTAssertEqual(FleetWidgetSummary.headline(snapshot([row(.online)])), .quiet)
     }
 
     func testNoSnapshotAsksToOpenTheAppAndNoGatewaysAsksToAddOne() {

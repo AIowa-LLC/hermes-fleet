@@ -49,7 +49,11 @@ final class KanbanInteractiveUITests: XCTestCase {
         let app = launch()
         openBoard(app)
 
-        app.buttons["kanban.board.add"].tap()
+        let addButton = app.buttons["kanban.board.add"]
+        XCTAssertTrue(
+            addButton.waitForExistence(timeout: 10),
+            "Add Card must stay on the board toolbar")
+        addButton.tap()
         let titleField = app.textFields["kanban.create.title"]
         XCTAssertTrue(titleField.waitForExistence(timeout: 10))
         titleField.tap()
@@ -258,9 +262,12 @@ final class KanbanInteractiveUITests: XCTestCase {
 
         // The current board (R10) has no side-quest cards → empty state.
         XCTAssertTrue(
-            app.staticTexts["No cards on this board yet."].waitForExistence(timeout: 15),
+            app.buttons["kanban.board.filters.clear"].waitForExistence(timeout: 15),
             "a non-matching filter must empty the board honestly")
+        XCTAssertFalse(app.staticTexts["No cards on this board yet."].exists)
         attachScreenshot(of: app, name: "kanban-filter-empty")
+        app.buttons["kanban.board.filters.clear"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["kanban.card.t_script02"].waitForExistence(timeout: 10))
     }
 
     // MARK: 9. Dispatch nudge

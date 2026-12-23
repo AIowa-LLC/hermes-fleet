@@ -191,10 +191,15 @@ enum UITabNavigation {
         let scrim = app.buttons["fleet.drawer.scrim"].firstMatch
         XCTAssertTrue(scrim.waitForExistence(timeout: timeout), "the drawer scrim must be present")
         // The drawer covers the scrim's center on every device — tap the
-        // visible strip at the trailing screen edge instead.
-        scrim.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        // visible strip at the trailing screen edge instead. At accessibility
+        // text sizes the drawer spans nearly the full width, so derive the
+        // strip from the drawer frame rather than a fixed 0.9 offset.
         let drawer = app.descendants(matching: .any)
             .matching(identifier: "fleet.drawer").firstMatch
+        let scrimFrame = scrim.frame
+        let visibleCenterX = (drawer.frame.maxX + scrimFrame.maxX) / 2
+        let normalizedX = min(0.98, max(0.5, (visibleCenterX - scrimFrame.minX) / max(1, scrimFrame.width)))
+        scrim.coordinate(withNormalizedOffset: CGVector(dx: normalizedX, dy: 0.5)).tap()
         var dismissed = false
         for _ in 0..<20 where !dismissed {
             if !drawer.exists { dismissed = true } else { usleep(250_000) }

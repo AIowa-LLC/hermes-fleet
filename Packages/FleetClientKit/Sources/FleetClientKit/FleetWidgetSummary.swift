@@ -33,6 +33,7 @@ public enum FleetWidgetSummary {
         case noGateways
         case needsYou(Int)
         case working(Int)
+        case coverageIncomplete
         case quiet
 
         public var text: String {
@@ -41,6 +42,7 @@ public enum FleetWidgetSummary {
             case .noGateways: "Add a gateway in Hermes Fleet"
             case .needsYou(let count): count == 1 ? "1 bot needs you" : "\(count) bots need you"
             case .working(let count): count == 1 ? "1 bot working" : "\(count) bots working"
+            case .coverageIncomplete: "Check gateway status"
             case .quiet: "All quiet"
             }
         }
@@ -48,7 +50,7 @@ public enum FleetWidgetSummary {
         /// Short form for the round Lock Screen widget.
         public var shortText: String {
             switch self {
-            case .openApp, .noGateways: "–"
+            case .openApp, .noGateways, .coverageIncomplete: "–"
             case .needsYou(let count), .working(let count): "\(count)"
             case .quiet: "0"
             }
@@ -70,6 +72,9 @@ public enum FleetWidgetSummary {
         guard !snapshot.gateways.isEmpty else { return .noGateways }
         let totals = totals(snapshot)
         if totals.needsAttention > 0 { return .needsYou(totals.needsAttention) }
+        if snapshot.gateways.contains(where: { $0.reachability != .online }) {
+            return .coverageIncomplete
+        }
         if totals.running > 0 { return .working(totals.running) }
         return .quiet
     }

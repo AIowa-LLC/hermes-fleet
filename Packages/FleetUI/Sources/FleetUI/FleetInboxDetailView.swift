@@ -240,6 +240,7 @@ struct FleetInboxDetailView: View {
                     decide(.approve(choice))
                 } label: {
                     Label(FleetInboxPresentation.approveTitle(choice), systemImage: "faceid")
+                        .foregroundStyle(theme.onHighlight)
                         .font(.body.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }

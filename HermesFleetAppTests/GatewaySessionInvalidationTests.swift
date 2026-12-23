@@ -78,7 +78,9 @@ final class GatewaySessionInvalidationTests: XCTestCase {
         // The invalidation is deliberately separate from transport disconnect:
         // local-cache deletion is the explicit privacy boundary for all
         // ephemeral authenticated sessions.
+        let previous = environment.cacheDeletionGeneration
         try await environment.clearLocalCache()
+        XCTAssertNotEqual(environment.cacheDeletionGeneration, previous)
         let allCount = await spy.invalidateAllCount
         XCTAssertEqual(allCount, 1)
     }

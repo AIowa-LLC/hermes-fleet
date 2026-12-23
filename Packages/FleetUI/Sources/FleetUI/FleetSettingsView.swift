@@ -11,6 +11,7 @@ import SwiftUI
 /// the About tab (`FleetAboutView`). No invented preferences (SPEC §12):
 /// every control maps to implemented behavior.
 public struct FleetSettingsView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     private let appearanceController: FleetAppearanceController
     private let themeController: FleetThemeController
     /// Refinement Phase 3: nil omits the App Icon row (previews, tests).
@@ -85,16 +86,21 @@ public struct FleetSettingsView: View {
                         }
                     }
                 } label: {
-                    HStack {
+                    let layout = typeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                        : AnyLayout(HStackLayout())
+                    layout {
                         Label("Appearance", systemImage: "circle.lefthalf.filled")
                             .foregroundStyle(theme.textPrimary)
-                        Spacer()
-                        Text(appearanceController.selection.label)
-                            .foregroundStyle(theme.textSecondary)
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.caption2)
-                            .foregroundStyle(theme.textSecondary)
-                            .accessibilityHidden(true)
+                        if !typeSize.isAccessibilitySize { Spacer() }
+                        HStack(spacing: 6) {
+                            Text(appearanceController.selection.label)
+                                .foregroundStyle(theme.textSecondary)
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.caption2)
+                                .foregroundStyle(theme.textSecondary)
+                                .accessibilityHidden(true)
+                        }
                     }
                 }
                 .accessibilityLabel("Appearance, \(appearanceController.selection.label)")
