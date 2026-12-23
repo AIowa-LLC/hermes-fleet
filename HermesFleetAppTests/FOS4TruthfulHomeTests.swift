@@ -326,8 +326,9 @@ final class FOS4TruthfulHomeTests: XCTestCase {
         await env.refreshRoster()
         // Offline ≠ attention item (SPEC §7: transient classes are coverage).
         XCTAssertTrue(env.attentionItems().isEmpty)
-        // But the roster DID classify every gateway (outcome present).
-        XCTAssertTrue(env.attentionCoverage().allGatewaysClassified)
+        // A failure is classified for display, but cannot prove an empty
+        // attention set on that gateway.
+        XCTAssertFalse(env.attentionCoverage().allGatewaysClassified)
     }
 
     // MARK: 4. summary seam coalescing

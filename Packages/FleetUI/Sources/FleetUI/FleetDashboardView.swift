@@ -65,16 +65,10 @@ public struct FleetDashboardView: View {
     /// Union inventory (SPEC §7 Known Bots): live successful roster PLUS
     /// retained last-known snapshots for failed sources. nil = not loaded.
     private var knownBotCount: Int? {
-        guard let snapshot = environment.rosterSnapshot else { return nil }
-        var routes = Set<Route>()
-        for gateway in environment.gateways {
-            if case .loaded = snapshot.outcome(for: gateway.id) {
-                routes.formUnion(snapshot.bots(on: gateway.id).map(\.route))
-            } else if let cached = environment.cachedBotsByGateway[gateway.id] {
-                routes.formUnion(cached.map(\.route))
-            }
-        }
-        return routes.count
+        FleetDashboardFormatting.knownBotCount(
+            gateways: environment.gateways,
+            snapshot: environment.rosterSnapshot,
+            cachedBotsByGateway: environment.cachedBotsByGateway)
     }
 
     private var executingBots: [FleetBot] {
@@ -300,9 +294,6 @@ public struct FleetDashboardView: View {
     /// complete coverage; otherwise "Known attention items" (SPEC §7 —
     /// an incomplete inbox never reads as complete).
     private var needsYouGlanceLabel: String {
-        guard attentionItems.count > 0 else {
-            return "Needs you"
-        }
         return attentionCoverageComplete ? "Needing you" : "Known attention items"
     }
 

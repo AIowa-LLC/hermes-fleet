@@ -12,6 +12,7 @@ import SwiftUI
 /// continuity, as ADR-0011 did for Appearance); options are
 /// `fleet.settings.theme.<id>`.
 struct FleetThemeMenuRow: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let controller: FleetThemeController
     @Environment(\.fleetTheme) private var theme
 
@@ -36,7 +37,10 @@ struct FleetThemeMenuRow: View {
                 .accessibilityIdentifier("fleet.settings.theme.\(option.rawValue)")
             }
         } label: {
-            HStack {
+            let layout = typeSize >= .xxLarge
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                : AnyLayout(HStackLayout())
+            layout {
                 FleetThemeSwatch(color: theme.highlight)
                 Text("Theme")
                     .foregroundStyle(theme.textPrimary)
@@ -76,6 +80,7 @@ struct FleetThemeSwatch: View {
 
 /// Alternate app icon picker. Hidden where the platform can't switch icons.
 struct FleetAppIconMenuRow: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let controller: FleetAppIconController
     @Environment(\.fleetTheme) private var theme
     @ScaledMetric(relativeTo: .body) private var previewSide: CGFloat = 26
@@ -95,7 +100,10 @@ struct FleetAppIconMenuRow: View {
                 .accessibilityIdentifier("fleet.settings.app-icon.\(option.rawValue)")
             }
         } label: {
-            HStack {
+            let layout = typeSize >= .xxLarge
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                : AnyLayout(HStackLayout())
+            layout {
                 Image(controller.current.previewImageName)
                     .resizable()
                     .scaledToFill()

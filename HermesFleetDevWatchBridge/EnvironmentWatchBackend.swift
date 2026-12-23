@@ -243,7 +243,7 @@ final class EnvironmentWatchBackend: WatchBridgeBackend {
             // submitted, so it is a definite failure like the cases above.
             case .notConnected, .sessionNotFound, .invalidRequest, .invalidSessionKey, .sessionTooLongToReload:
                 return WatchSendResult(.failed(reason: Redaction.safeErrorDescription(error)), diagnostic)
-            case .rpcFailed, .malformedPayload, .gapUnrecoverable:
+            case .rpcFailed, .malformedPayload, .gapUnrecoverable, .requestTimedOut, .sessionOwnedElsewhere:
                 // The gateway may have processed it before failing.
                 return WatchSendResult(.uncertain(reason: Redaction.safeErrorDescription(error)), diagnostic)
             }

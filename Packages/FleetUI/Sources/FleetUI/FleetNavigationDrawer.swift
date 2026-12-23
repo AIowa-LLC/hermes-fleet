@@ -24,6 +24,7 @@ struct FleetNavigationDrawer: View {
     /// Phase B: whether the Inbox is the active Fleet screen (highlight state).
     let inboxActive: Bool
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.fleetTheme) private var theme
     @AccessibilityFocusState private var headerFocused: Bool
@@ -192,6 +193,7 @@ struct FleetNavigationDrawer: View {
                 footer
                     .simultaneousGesture(dismissGesture)
             }
+            .background(theme.background)
         }
     }
 
@@ -215,7 +217,7 @@ struct FleetNavigationDrawer: View {
     /// ChatGPT parity: primary destinations render directly under the
     /// header — no section wrapper.
     private var primarySection: some View {
-        VStack(alignment: .leading, spacing: FleetTheme.spacingSm) {
+        VStack(alignment: .leading, spacing: typeSize.isAccessibilitySize ? 2 : FleetTheme.spacingSm) {
             ForEach(primaryTabs) { tab in
                 Button { onSelectTab(tab) } label: {
                     Label(tab.label, systemImage: tab.systemImage)
@@ -224,7 +226,7 @@ struct FleetNavigationDrawer: View {
                         .foregroundStyle(theme.textPrimary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, FleetTheme.spacingMd)
-                        .padding(.vertical, 12)
+                        .padding(.vertical, typeSize.isAccessibilitySize ? 5 : 12)
                         .background(
                             selection == tab ? FleetTheme.neutralFill : .clear,
                             in: RoundedRectangle(cornerRadius: FleetTheme.radiusRow)
@@ -258,7 +260,7 @@ struct FleetNavigationDrawer: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, FleetTheme.spacingMd)
-                .padding(.vertical, 12)
+                .padding(.vertical, typeSize.isAccessibilitySize ? 5 : 12)
                 // The whole row is the target. Without this, the spacer between
                 // the title and the pending badge is not hit-testable, so a tap
                 // in the middle of the row (once the badge is shown) did nothing.
@@ -284,7 +286,7 @@ struct FleetNavigationDrawer: View {
                     .foregroundStyle(theme.textPrimary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, FleetTheme.spacingMd)
-                    .padding(.vertical, 12)
+                    .padding(.vertical, typeSize.isAccessibilitySize ? 5 : 12)
                     .background(
                         artifactsActive ? FleetTheme.neutralFill : .clear,
                         in: RoundedRectangle(cornerRadius: FleetTheme.radiusRow)

@@ -126,6 +126,33 @@ final class RT2RemovalAndEndpointSanitizationUITests: XCTestCase {
         attachScreenshot(of: app, name: "rt2-p1-6-userinfo-save-disabled")
     }
 
+    func testInvalidSchemeExplainsWhySaveIsDisabled() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["HERMES_FLEET_NAV_RESET"] = "1"
+        XCTAssertTrue(
+            UITestLaunchSupport.launch(app, ready: app.staticTexts["Workstation"].firstMatch),
+            "scripted fleet should launch and render Workstation")
+        UITabNavigation.openGatewaysTab(app)
+        tap(firstMatch(in: app, identifier: "fleet.gateways.add"))
+        openAdvancedSetup(in: app)
+
+        let nameField = app.textFields["fleet.gateways.form.name"]
+        let endpointField = app.textFields["fleet.gateways.form.endpoint"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 10))
+        focus(nameField, in: app)
+        nameField.typeText("Invalid Scheme Gateway")
+        focus(endpointField, in: app)
+        endpointField.typeText("ftp://gateway.example.invalid")
+
+        let save = app.buttons["fleet.gateways.form.save"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        XCTAssertFalse(save.isEnabled, "unsupported schemes must remain blocked")
+        XCTAssertTrue(
+            app.staticTexts["fleet.gateways.form.endpoint.error"].waitForExistence(timeout: 5),
+            "an unsupported scheme needs actionable validation copy")
+        XCTAssertTrue(app.staticTexts["fleet.gateways.form.endpoint.error"].label.contains("http:// or https://"))
+    }
+
     // MARK: - Helpers
 
     private func firstMatch(in app: XCUIApplication, identifier: String) -> XCUIElement {

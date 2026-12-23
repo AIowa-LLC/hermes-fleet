@@ -53,6 +53,10 @@ final class RT4RosterEmptyStateUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["No gateway reported any bots. Refresh to check every gateway again."].exists,
                       "P2-5: the No Bots empty state should include its description")
         attachScreenshot(of: app, name: "rt4-p2-5-zero-bots-no-bots-state")
+        let all = app.segmentedControls.firstMatch.buttons["All"]
+        XCTAssertTrue(all.waitForExistence(timeout: 5), "Empty filters must allow recovery")
+        all.tap()
+        XCTAssertTrue(noBots.waitForNonExistence(timeout: 5))
     }
 
     // MARK: - Helpers

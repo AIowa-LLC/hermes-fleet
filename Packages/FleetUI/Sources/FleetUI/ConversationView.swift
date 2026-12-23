@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 import PhotosUI
 import UniformTypeIdentifiers
 import FleetCore
@@ -154,6 +155,7 @@ public struct ConversationView: View {
     @State private var showingFileImporter = false
     /// Capture flows from the Add dialog: camera, document scan, voice note.
     @State private var showingCamera = false
+    @State private var cameraDenied = false
     @State private var showingScanner = false
     @State private var showingVoiceNote = false
     @State private var showingAddActions = false
@@ -545,6 +547,14 @@ public struct ConversationView: View {
         }
         // Capture flows: the photo and the scan are staged like a picked
         // photo or PDF; nothing is saved to the photo library.
+        .alert("Camera Unavailable", isPresented: $cameraDenied) {
+            Button("Open Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Allow camera access in Settings to take a photo. Device restrictions may also limit access.")
+        }
         .fullScreenCover(isPresented: $showingCamera) {
             CameraCaptureView { image in
                 showingCamera = false
@@ -655,6 +665,16 @@ public struct ConversationView: View {
     /// screen. A dropped request leaves the binding true with nothing shown,
     /// so a later request would change nothing; reset it and ask again.
     private func presentAddPicker(_ pending: PendingAddPresentation) async {
+        if case .camera = pending {
+            if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
+                _ = await AVCaptureDevice.requestAccess(for: .video)
+            }
+            guard !Task.isCancelled else { return }
+            guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else {
+                cameraDenied = true
+                return
+            }
+        }
         for attempt in 1...3 {
             let before = SystemPresentationGate.topPresentations()
             switch pending {
@@ -1039,7 +1059,7 @@ enum ConversationHeaderChips {
             Text(banner.text)
                 .font(.caption)
                 .foregroundStyle(theme.textSecondary)
-                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)

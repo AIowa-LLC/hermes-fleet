@@ -31,6 +31,13 @@ final class FleetChatsWiringGuardTests: XCTestCase {
 
     /// The Chats screen must not render or create groups: the section, the
     /// New Group menu entry, and the CreateRoomSheet wiring are retired.
+    func testDrawerReplacementResetsConversationState() throws {
+        let shell = try source("Packages/FleetUI/Sources/FleetUI/FleetTabView.swift")
+        let destination = try XCTUnwrap(shell.components(separatedBy: "case .conversation(let route, let sessionID, _):").dropFirst().first)
+        XCTAssertTrue(destination.components(separatedBy: "case .health:")[0].contains(".id(screen)"),
+                      "Replacement must discard the prior route's transcript, composer and approval state")
+    }
+
     func testChatsSourceRetainsNoGroupSurfaces() throws {
         let source = try source(chatsPath)
         XCTAssertFalse(source.contains("Section(\"Groups\")"),
@@ -124,6 +131,22 @@ final class FleetChatsWiringGuardTests: XCTestCase {
         }
         XCTAssertTrue(source.contains("theme.textSecondary"),
                       "Chats must keep rendering through the injected fleet theme")
+    }
+
+    func testGatewayPickersUseVisibleMenuStyleAndThemeInk() throws {
+        for path in [chatsPath, groupsHomePath] {
+            let source = try source(path)
+            guard let start = source.range(of: "Picker(\"Gateway\", selection: $gatewayID)"),
+                  let end = source[start.lowerBound...].range(of: ".accessibilityIdentifier(\"fleet.") else {
+                XCTFail("missing gateway picker in \(path)")
+                continue
+            }
+            let picker = String(source[start.lowerBound..<end.lowerBound])
+            XCTAssertTrue(picker.contains(".pickerStyle(.menu)"),
+                          "gateway selection must keep a visible collapsed menu affordance")
+            XCTAssertTrue(picker.contains(".tint(theme.textPrimary)"),
+                          "gateway selection label and chevrons need theme-contrast ink")
+        }
     }
 
     // MARK: - Finding 3: bottom reserve is a safe-area inset with a token

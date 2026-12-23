@@ -81,6 +81,20 @@ public final class KanbanBoardViewModel {
             now: snapshot.now)
     }
 
+    /// True when active filters hide every card on an otherwise populated board.
+    public var hasNoFilteredMatches: Bool {
+        guard snapshot.map({ $0.totalCards > 0 }) == true,
+              filteredSnapshot?.totalCards == 0 else { return false }
+        let query = filterText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !query.isEmpty || filterAssignee != nil
+    }
+
+    /// Clear client-side filters without changing the loaded board.
+    public func clearFilters() {
+        filterText = ""
+        filterAssignee = nil
+    }
+
     /// Show or hide the archived column. The snapshot is refetched on BOTH
     /// transitions — turning the toggle OFF must drop the archived-inclusive
     /// snapshot immediately, otherwise the archived column lingers (out of

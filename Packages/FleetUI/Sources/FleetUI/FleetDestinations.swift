@@ -166,6 +166,12 @@ struct FleetChatsView: View {
         archivedNotice = "Archived on this device — \(entry.session.title.isEmpty ? "Untitled conversation" : entry.session.title)"
     }
 
+    private func restoreLocally(_ entry: FleetChatEntry) {
+        hiddenEntryIDs.remove(entry.id)
+        FleetChatsArchiveStore.setHidden(entry.id, hidden: false)
+        archivedNotice = "Restored on this device — \(entry.session.title.isEmpty ? "Untitled conversation" : entry.session.title)"
+    }
+
     private func deleteEntry(_ entry: FleetChatEntry) async {
         // Delete mirrors archive's honest scope for now: a device-level hide
         // with destructive styling (the gateway seam has no session.delete).
@@ -264,6 +270,8 @@ struct FleetChatsView: View {
                         Text(gateway.displayName).tag(Optional(gateway.id))
                     }
                 }
+                .pickerStyle(.menu)
+                .tint(theme.textPrimary)
                 .accessibilityIdentifier("fleet.chats.gateway-filter")
             }
             // ADR-0012 (W5): launch-stale pill — cached conversations are
@@ -316,6 +324,8 @@ struct FleetChatsView: View {
             // Match Hermes Desktop's activity-ranked Recents slice.
             Section("Recent conversations") {
                 ForEach(visibleEntries) { entry in
+                    // Search reveals archived rows without restoring them.
+                    let archived = hiddenEntryIDs.contains(entry.id)
                     NavigationLink(value: FleetScreen.conversation(entry.route, sessionID: entry.session.id)) {
                         // Codex/ChatGPT-style row diet: single-line title +
                         // one muted secondary line. No avatars, no previews,
@@ -377,9 +387,15 @@ struct FleetChatsView: View {
                         .tint(theme.destructiveSwipeTint)
                         .accessibilityIdentifier("fleet.chats.swipe.delete.\(entry.id)")
                         Button {
-                            archiveLocally(entry)
+                            if archived {
+                                restoreLocally(entry)
+                            } else {
+                                archiveLocally(entry)
+                            }
                         } label: {
-                            Label("Archive", systemImage: "archivebox")
+                            Label(
+                                archived ? "Unarchive" : "Archive",
+                                systemImage: archived ? "tray.and.arrow.up" : "archivebox")
                         }
                         .tint(theme.archiveSwipeTint)
                         .accessibilityIdentifier("fleet.chats.swipe.archive.\(entry.id)")

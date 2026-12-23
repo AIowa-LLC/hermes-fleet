@@ -58,7 +58,7 @@ public enum LocalFileProtection {
         try url.setResourceValues(values)
 
         #if os(iOS)
-        try (url as NSURL).setResourceValue(FileProtectionType.complete, forKey: .fileProtectionKey)
+        try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: url.path)
         #endif
     }
 
@@ -100,21 +100,25 @@ public enum LocalFileProtection {
         // values cached on the caller's URL instance.
         var freshURL = URL(fileURLWithPath: url.path, isDirectory: url.hasDirectoryPath)
         freshURL.removeAllCachedResourceValues()
-        let values = try? freshURL.resourceValues(forKeys: [.isExcludedFromBackupKey, .fileProtectionKey])
-        var protectionClass = values?.fileProtection?.rawValue
-        #if os(iOS)
-        // URL resource values do not expose the protection class for every
-        // directory. Ask Foundation's file attributes as a read-back fallback.
-        if protectionClass == nil,
-           let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
-           let type = attributes[.protectionKey] as? FileProtectionType {
-            protectionClass = type.rawValue
-        }
+        let values = try? freshURL.resourceValues(forKeys: [.isExcludedFromBackupKey])
+        // URLFileProtection and FileProtectionType use different raw strings
+        // for Complete. Read the same attribute type used by apply(to:).
+        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+        #if targetEnvironment(simulator) || !os(iOS)
+        // Simulator may expose only the URL representation, not a file attribute.
+        let protectionClass = (attributes?[.protectionKey] as? FileProtectionType)?.rawValue
+            ?? (try? freshURL.resourceValues(forKeys: [.fileProtectionKey]))?.fileProtection?.rawValue
+        #else
+        let protectionClass = (attributes?[.protectionKey] as? FileProtectionType)?.rawValue
         #endif
-        return Attributes(
-            backupExcluded: onDiskBackupExclusion(atPath: url.path) ?? values?.isExcludedFromBackup,
-            protectionClass: protectionClass
-        )
+        #if os(iOS) && !targetEnvironment(simulator)
+        // The macOS backupd xattr is not an iOS API. Read the same public
+        // resource key we wrote. A missing value remains unverified.
+        let excluded = values?.isExcludedFromBackup
+        #else
+        let excluded = onDiskBackupExclusion(atPath: url.path) ?? values?.isExcludedFromBackup
+        #endif
+        return Attributes(backupExcluded: excluded, protectionClass: protectionClass)
     }
 
     /// The extended attribute Foundation writes for `isExcludedFromBackup`.

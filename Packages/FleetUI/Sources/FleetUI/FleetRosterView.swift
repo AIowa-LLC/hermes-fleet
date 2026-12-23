@@ -131,6 +131,22 @@ public struct FleetRosterView: View {
         }
     }
 
+    static func rosterCoverageComplete(gateways: [FleetGateway], snapshot: FleetRosterSnapshot?) -> Bool {
+        guard let snapshot else { return false }
+        return gateways.allSatisfy { gateway in
+            if case .loaded = snapshot.outcome(for: gateway.id) { return true }
+            return false
+        }
+    }
+
+    static func emptyStateTitle(coverageComplete: Bool) -> String {
+        coverageComplete ? "No Bots" : "Bots unknown"
+    }
+
+    static func shouldShowEmptyState(hasRenderableContent: Bool, hasOutageSection: Bool) -> Bool {
+        !hasRenderableContent && !hasOutageSection
+    }
+
     public var body: some View {
         // Room-union reads re-ingest + reconcile the whole union on EVERY
         // access; the gate, the synthetic-section scan and every Groups
@@ -143,9 +159,19 @@ public struct FleetRosterView: View {
                 refreshing
             } else if environment.gateways.isEmpty {
                 emptyFleet
-            } else if !renderedBotsExist
-                && !renderedRoomsExist(hostedRooms: hostedRooms, archiveRooms: archiveRooms) {
-                noBotsAnywhere
+            } else if Self.shouldShowEmptyState(
+                hasRenderableContent: renderedBotsExist
+                    || renderedRoomsExist(hostedRooms: hostedRooms, archiveRooms: archiveRooms),
+                hasOutageSection: searchText.isEmpty && gatewayFilter == nil && scope == .all
+                    && snapshotSections.contains { $0.outage != nil }) {
+                VStack {
+                    if showsFilterBar {
+                        filterBar
+                            .padding(.horizontal, FleetTheme.spacingLg)
+                            .padding(.top, FleetTheme.spacingMd)
+                    }
+                    noBotsAnywhere
+                }
             } else {
                 rosterList(hostedRooms: hostedRooms, archiveRooms: archiveRooms)
             }
@@ -688,18 +714,44 @@ public struct FleetRosterView: View {
         .accessibilityIdentifier("fleet.roster.empty")
     }
 
+    @ViewBuilder
     private var noBotsAnywhere: some View {
+        if !searchText.isEmpty || gatewayFilter != nil {
+            ContentUnavailableView {
+                Label("No Matches", systemImage: "magnifyingglass")
+            } description: {
+                Text("No results match the current search and filters.")
+            } actions: {
+                Button("Clear Filters") {
+                    searchText = ""
+                    gatewayFilter = nil
+                    scope = .all
+                }
+            }
+        } else {
+            unfilteredEmptyState(coverageComplete: Self.rosterCoverageComplete(
+                gateways: visibleGateways, snapshot: environment.rosterSnapshot))
+        }
+    }
+
+    private func unfilteredEmptyState(coverageComplete: Bool) -> some View {
         ContentUnavailableView {
             Label {
-                Text("No Bots")
+                Text(scope == .groups ? "No Groups" : Self.emptyStateTitle(coverageComplete: coverageComplete))
             } icon: {
                 Image(systemName: "cpu")
                     .foregroundStyle(theme.textSecondary)
             }
         } description: {
-            Text("No gateway reported any bots. Refresh to check every gateway again.")
+            if !coverageComplete {
+                Text("Coverage is incomplete. Reconnect and refresh to check gateways.")
+            } else if scope == .groups {
+                Text("No groups match this filter. Switch to All or Bots to see bots.")
+            } else {
+                Text("No gateway reported any bots. Refresh to check every gateway again.")
+            }
         }
-        .accessibilityIdentifier("fleet.roster.no-bots")
+        .accessibilityIdentifier(scope == .groups ? "fleet.roster.no-groups" : "fleet.roster.no-bots")
     }
 
     // MARK: helpers

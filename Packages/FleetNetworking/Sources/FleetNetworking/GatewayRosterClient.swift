@@ -72,7 +72,9 @@ public struct GatewayRosterClient: RosterProviding {
             skillCount: object["skill_count"]?.intValue ?? 0,
             hasAvatar: object["has_avatar"]?.boolValue ?? false,
             lastSession: object["last_session"].flatMap(Self.decodeSession),
-            gatewayRunning: object["gateway_running"]?.boolValue ?? false
+            gatewayRunning: object["gateway_running"]?.boolValue ?? false,
+            uiMetaRevisions: object["ui_meta_revisions"].flatMap(ModernProfilesDecoder.decodeRevisions),
+            uiMeta: object["ui_meta"].flatMap(ModernProfilesDecoder.decodeRawMeta)
         )
     }
 

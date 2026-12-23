@@ -62,9 +62,19 @@ public final class CronDashboardModel {
     /// The profile scope the model last loaded (used by the Cron tab's
     /// shared-section refresh).
     public private(set) var lastProfile: String?
+    public private(set) var hasLoadedJobs = false
+
+    private func selectProfile(_ profile: String?) {
+        guard profile != lastProfile else { return }
+        lastProfile = profile
+        jobs = []
+        notice = nil
+        errorMessage = nil
+        hasLoadedJobs = false
+    }
 
     public func start(profile: String?) async {
-        lastProfile = profile
+        selectProfile(profile)
         loadsInFlight += 1
         isLoading = true
         // A cancelled/superseded start must not clear the spinner of the one
@@ -80,7 +90,7 @@ public final class CronDashboardModel {
     }
 
     public func refresh(profile: String?) async {
-        lastProfile = profile
+        selectProfile(profile)
         await reload(profile: profile)
     }
 
@@ -97,6 +107,7 @@ public final class CronDashboardModel {
             let loaded = try await dashboard.listJobs(profile: profile)
             guard generation == reloadGeneration else { return }
             jobs = loaded
+            hasLoadedJobs = true
             errorMessage = nil
         } catch {
             // Cancellation (view gone, refresh superseded) is a lifecycle

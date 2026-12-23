@@ -60,8 +60,11 @@ final class R10VoiceUITests: XCTestCase {
         tap(mic)
 
         // The honest gate: banner + Settings action.
-        _ = firstMatch(in: app, identifier: "fleet.conversation.voice.denied")
+        let deniedBanner = firstMatch(in: app, identifier: "fleet.conversation.voice.denied")
         _ = firstMatch(in: app, identifier: "fleet.conversation.voice.denied.settings")
+        XCTAssertTrue(
+            (deniedBanner.label).contains("Enable them in Settings to transcribe."),
+            "the complete voice recovery guidance remains accessible")
 
         // No listening state, no transcript chip.
         XCTAssertFalse(app.descendants(matching: .any)

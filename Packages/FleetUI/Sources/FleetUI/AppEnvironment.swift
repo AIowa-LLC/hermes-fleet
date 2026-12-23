@@ -1354,7 +1354,7 @@ public final class AppEnvironment {
     }
 
     /// FOS-4: Needs You coverage truth — complete only when every gateway
-    /// is classified AND no room was ever observed (room summaries are
+    /// answered AND no room was ever observed (room summaries are
     /// per-room; a complete inbox needs class-C gateway support).
     public func attentionCoverage() -> FleetAttentionCoverage {
         let coverage = FleetAttentionCoverage.compute(gateways: gateways, snapshot: rosterSnapshot)
@@ -2081,7 +2081,11 @@ public final class AppEnvironment {
         canonicalLookupRecords = [:]
         sessionsByRoute = [:]
         sessionReadErrors = [:]
+        cacheDeletionGeneration &+= 1
     }
+
+    /// Discard retained navigation and its transcript models after deletion.
+    public private(set) var cacheDeletionGeneration: UInt64 = 0
 
     // MARK: Connection lifecycle (runtime-owned, observable)
 

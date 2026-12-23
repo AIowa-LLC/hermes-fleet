@@ -92,6 +92,11 @@ public struct KanbanTaskDetailView: View {
                     KanbanTaskEditView(model: boardModel, task: task, assignees: boardModel?.assignees ?? [])
                 }
             }
+            .onChange(of: showingEdit) { wasShowing, isShowing in
+                if wasShowing && !isShowing {
+                    Task { await load() }
+                }
+            }
             .sheet(isPresented: $showingAddDependency) {
                 dependencySheet
             }
@@ -101,8 +106,11 @@ public struct KanbanTaskDetailView: View {
                 Button("Delete", role: .destructive) {
                     Task {
                         await boardModel?.deleteTask(id: taskID)
-                        await load()
-                        dismissIfGone()
+                        if boardModel?.mutationErrorMessage == nil {
+                            dismiss()
+                        } else {
+                            await load()
+                        }
                     }
                 }
                 Button("Cancel", role: .cancel) {}
@@ -123,12 +131,6 @@ public struct KanbanTaskDetailView: View {
                 Text("Archive removes the card from the live board; restore it from the archived filter.")
             }
             .task { await load() }
-        }
-    }
-
-    private func dismissIfGone() {
-        if let error = boardModel?.mutationErrorMessage, error.contains("not found") {
-            dismiss()
         }
     }
 

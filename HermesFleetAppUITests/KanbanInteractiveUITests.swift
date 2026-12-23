@@ -244,10 +244,14 @@ final class KanbanInteractiveUITests: XCTestCase {
         let app = launch()
         openBoard(app)
 
-        let menuButton = app.buttons["kanban.board.menu"]
-        XCTAssertTrue(menuButton.waitForExistence(timeout: 10))
-        menuButton.tap()
-        let filtersButton = app.buttons["kanban.board.filters"]
+        let menuButton = app.descendants(matching: .any)["kanban.board.menu"].firstMatch
+        if menuButton.waitForExistence(timeout: 3) {
+            menuButton.tap()
+        } else {
+            app.buttons["More"].firstMatch.tap()
+            app.buttons["Board menu"].firstMatch.tap()
+        }
+        let filtersButton = app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "kanban.board.filters", "Filters")).firstMatch
         XCTAssertTrue(filtersButton.waitForExistence(timeout: 10))
         filtersButton.tap()
         let field = app.textFields["kanban.filters.text"]
@@ -258,9 +262,12 @@ final class KanbanInteractiveUITests: XCTestCase {
 
         // The current board (R10) has no side-quest cards → empty state.
         XCTAssertTrue(
-            app.staticTexts["No cards on this board yet."].waitForExistence(timeout: 15),
+            app.buttons["kanban.board.filters.clear"].waitForExistence(timeout: 15),
             "a non-matching filter must empty the board honestly")
+        XCTAssertFalse(app.staticTexts["No cards on this board yet."].exists)
         attachScreenshot(of: app, name: "kanban-filter-empty")
+        app.buttons["kanban.board.filters.clear"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["kanban.card.t_script02"].waitForExistence(timeout: 10))
     }
 
     // MARK: 9. Dispatch nudge

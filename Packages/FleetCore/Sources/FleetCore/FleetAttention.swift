@@ -169,7 +169,8 @@ public enum FleetAttentionProjection {
 /// item set can claim to be the whole inbox. Partial coverage must render
 /// "N known items" — never a complete-inbox implication.
 public struct FleetAttentionCoverage: Equatable, Sendable {
-    /// Every registered gateway has a roster outcome this refresh.
+    /// Every registered gateway answered; failed or unobserved gateways
+    /// cannot establish complete attention coverage.
     public let allGatewaysClassified: Bool
 
     public init(allGatewaysClassified: Bool) {
@@ -179,7 +180,10 @@ public struct FleetAttentionCoverage: Equatable, Sendable {
     /// Convenience: compute from a snapshot over the registered fleet.
     public static func compute(gateways: [FleetGateway], snapshot: FleetRosterSnapshot?) -> FleetAttentionCoverage {
         guard let snapshot else { return FleetAttentionCoverage(allGatewaysClassified: false) }
-        let classified = gateways.allSatisfy { snapshot.outcome(for: $0.id) != nil }
-        return FleetAttentionCoverage(allGatewaysClassified: classified)
+        let answered = gateways.allSatisfy {
+            if case .loaded = snapshot.outcome(for: $0.id) { return true }
+            return false
+        }
+        return FleetAttentionCoverage(allGatewaysClassified: answered)
     }
 }

@@ -88,6 +88,7 @@ struct FleetStatusView: View {
         switch headline {
         case .needsYou: "exclamationmark.bubble.fill"
         case .working: "bolt.fill"
+        case .coverageIncomplete: "wifi.exclamationmark"
         case .quiet: "checkmark.circle.fill"
         case .openApp, .noGateways: "server.rack"
         }

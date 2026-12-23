@@ -349,18 +349,16 @@ final class R9ApprovalBannerUITests: XCTestCase {
         // Tapping it (currently off) presents the DANGER confirmation —
         // nothing enables without the explicit confirm.
         toggle.tap()
-        let enableButton = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS %@", "skip approvals"))
-            .firstMatch
+        let enableButton = app.alerts.buttons["Skip Approvals"].firstMatch
         XCTAssertTrue(enableButton.waitForExistence(timeout: 10),
                       "YOLO enable must show the danger confirmation dialog")
 
         // Cancel keeps YOLO off.
         let cancel = app.buttons["Cancel"]
-        if cancel.waitForExistence(timeout: 3) {
-            cancel.tap()
-        }
+        XCTAssertTrue(cancel.waitForExistence(timeout: 3))
         attachScreenshot(of: app, name: "r9-yolo-confirmation")
+        cancel.tap()
+        XCTAssertTrue(enableButton.waitForNonExistence(timeout: 5))
     }
 
     /// P0.2b: a failed presence check after the confirmation leaves YOLO off
@@ -376,9 +374,7 @@ final class R9ApprovalBannerUITests: XCTestCase {
         let toggle = firstMatch(in: app, identifier: "approval.yolo.toggle")
         XCTAssertTrue(toggle.waitForExistence(timeout: 10))
         toggle.tap()
-        let enableButton = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS %@", "skip approvals"))
-            .firstMatch
+        let enableButton = app.alerts.buttons["Skip Approvals"].firstMatch
         XCTAssertTrue(enableButton.waitForExistence(timeout: 10))
         enableButton.tap()
 

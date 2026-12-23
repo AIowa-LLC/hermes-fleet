@@ -339,6 +339,16 @@ final class ModuleBoundaryTests: XCTestCase {
     }
 
 #if os(iOS)
+    func testProtectionReportSeparatesUnknownClassFromBackupFailure() {
+        let report = CacheStoreProtectionReport(entries: [
+            .init(role: "wal", attributes: .init(backupExcluded: true, protectionClass: nil)),
+            .init(role: "store", attributes: .init(backupExcluded: false, protectionClass: FileProtectionType.complete.rawValue))
+        ])
+        XCTAssertTrue(report.diagnosticsDetail.contains("wal:class unknown"))
+        XCTAssertTrue(report.diagnosticsDetail.contains("store:backup included"))
+        XCTAssertFalse(CacheStoreProtectionReport(entries: []).diagnosticsDetail.contains("verified"))
+    }
+
     func testProtectionReportRequiresConfirmedCompleteClass() {
         XCTAssertFalse(
             LocalFileProtection.Attributes(backupExcluded: true, protectionClass: nil).isProtected,

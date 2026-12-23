@@ -28,10 +28,17 @@ final class FleetInboxUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    private func launch(withFixture: Bool, offline: Bool = false) -> XCUIApplication {
+    private func launch(
+        withFixture: Bool,
+        offline: Bool = false,
+        darkAppearance: Bool = false
+    ) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["HERMES_FLEET_NAV_RESET"] = "1"
         app.launchEnvironment["HERMES_FLEET_APP_LOCK"] = "disabled"
+        if darkAppearance {
+            app.launchArguments += ["-uiUserInterfaceStyle", "dark"]
+        }
         if withFixture {
             app.launchEnvironment["HERMES_FLEET_INBOX_FIXTURE"] = "1"
         }
@@ -61,6 +68,53 @@ final class FleetInboxUITests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    /// Requires both light and dark pixels at the center of the capsule, excluding
+    /// its edge and the surrounding dark screen. White-on-white labels fail.
+    private func darkPixels(in element: XCUIElement, screenshot: UIImage) -> Int {
+        guard let image = screenshot.cgImage else { return 0 }
+        let width = image.width
+        let height = image.height
+        let bytesPerPixel = 4
+        let bytesPerRow = width * bytesPerPixel
+        var pixels = [UInt8](repeating: 0, count: height * bytesPerRow)
+        let rendered = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(
+                data: buffer.baseAddress,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: bytesPerRow,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard rendered else { return 0 }
+
+        let scaleX = CGFloat(width) / screenshot.size.width
+        let scaleY = CGFloat(height) / screenshot.size.height
+        let frame = element.frame
+        let minX = max(0, Int((frame.midX - frame.width * 0.10) * scaleX))
+        let maxX = min(width, Int((frame.midX + frame.width * 0.10) * scaleX))
+        let minY = max(0, Int((frame.minY + 5) * scaleY))
+        let maxY = min(height, Int((frame.maxY - 5) * scaleY))
+        guard minX < maxX, minY < maxY else { return 0 }
+        var count = 0
+        var light = 0
+        for y in minY..<maxY {
+            for x in minX..<maxX {
+                let offset = y * bytesPerRow + x * bytesPerPixel
+                let luminance = 0.2126 * Double(pixels[offset])
+                    + 0.7152 * Double(pixels[offset + 1])
+                    + 0.0722 * Double(pixels[offset + 2])
+                if luminance < 80 { count += 1 }
+                if luminance > 175 { light += 1 }
+            }
+        }
+        return min(count, light)
     }
 
     /// Opens Inbox from the compact drawer. The drawer's row can swallow a
@@ -129,6 +183,35 @@ final class FleetInboxUITests: XCTestCase {
         XCTAssertTrue(firstMatch(app, "fleet.inbox.detail.open-session").exists,
                       "the detail links to the session")
         attachScreen("inbox-detail-pending")
+    }
+
+    func testDarkFleetApprovalScopesHaveVisibleLabels() {
+        let app = launch(withFixture: true, darkAppearance: true)
+        openInbox(app)
+        let pendingRow = firstMatch(app, requestRowIdentifier)
+        XCTAssertTrue(pendingRow.waitForExistence(timeout: 10), "the scripted approval is listed")
+        pendingRow.tap()
+
+        let identifiers = [
+            "fleet.inbox.detail.approve",
+            "fleet.inbox.detail.approve-session"
+        ]
+        let buttons = identifiers.map { firstMatch(app, $0) }
+        for button in buttons {
+            XCTAssertTrue(button.waitForExistence(timeout: 10), "each offered approval scope is present")
+        }
+        let capture = XCUIScreen.main.screenshot()
+        let evidence = XCTAttachment(screenshot: capture)
+        evidence.lifetime = .keepAlways
+        add(evidence)
+        let screenshot = capture.image
+        for (button, expectedLabel) in zip(buttons, ["Approve once", "Approve for this session"]) {
+            XCTAssertEqual(button.label, expectedLabel, "the scope has its distinct accessible name")
+            XCTAssertGreaterThan(
+                darkPixels(in: button, screenshot: screenshot),
+                8,
+                "\(expectedLabel) must render dark visible text on the white dark-mode capsule")
+        }
     }
 
     // MARK: 3. Approve moves the item to History

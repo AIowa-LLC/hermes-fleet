@@ -59,6 +59,7 @@ struct HermesFleetApp: App {
             FleetThemeRoot(controller: themeController) {
                 ZStack {
                     FleetTabView(environment: environment, lockController: lockController)
+                        .id(environment.cacheDeletionGeneration)
                         .task {
                             // Authenticate before touching the registry,
                             // cache, or roster. Protected content must not

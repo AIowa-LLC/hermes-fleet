@@ -29,12 +29,15 @@ final class CacheStoreRecoveryTests: XCTestCase {
 
     func testProtectionVerifierReadsTheStoreFamilyAndPassesWithoutPaths() throws {
         try Data("synthetic-cache".utf8).write(to: storeURL)
+        for suffix in ["-wal", "-shm"] {
+            try Data("synthetic-\(suffix)".utf8).write(to: URL(fileURLWithPath: storeURL.path + suffix))
+        }
         try CacheStoreProtection.applyStoreFamily(to: storeURL)
 
         let report = CacheStoreProtection.verify(storeURL: storeURL)
 
         XCTAssertTrue(report.isFullyProtected)
-        XCTAssertEqual(Set(report.entries.map(\.role)), ["directory", "store"])
+        XCTAssertEqual(Set(report.entries.map(\.role)), ["directory", "store", "wal", "shm"])
         XCTAssertEqual(report.diagnosticsDetail, "local cache protection verified")
         XCTAssertFalse(report.diagnosticsDetail.contains(storeURL.path))
     }
@@ -45,7 +48,7 @@ final class CacheStoreRecoveryTests: XCTestCase {
         ])
 
         XCTAssertFalse(report.isFullyProtected)
-        XCTAssertEqual(report.diagnosticsDetail, "local cache protection incomplete (store)")
+        XCTAssertTrue(report.diagnosticsDetail.contains("store:backup included"))
         XCTAssertFalse(report.diagnosticsDetail.contains(storeURL.path))
     }
 

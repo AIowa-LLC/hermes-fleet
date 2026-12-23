@@ -1,5 +1,6 @@
 import SwiftUI
 import FleetCore
+import UIKit
 
 extension EnvironmentValues {
     @Entry var openFleetDrawer: (@MainActor () -> Void)? = nil
@@ -97,6 +98,10 @@ public struct FleetTabView: View {
     @Environment(\.fleetTheme) private var theme
     private let environment: AppEnvironment
     private let lockController: AppLockController
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private func drawerWidth(_ width: CGFloat) -> CGFloat {
+        typeSize.isAccessibilitySize ? min(460, width - 32) : min(340, width * 0.78)
+    }
     @State private var navigation = FleetNavigationState()
     @State private var restored = false
     @State private var showingCommandCenter = false
@@ -142,6 +147,7 @@ public struct FleetTabView: View {
             }
         }
         .onChange(of: navigation) { _, state in
+            dismissKeyboard()
             guard restored else { return }
             if let data = try? JSONEncoder().encode(state) {
                 UserDefaults.standard.set(data, forKey: FleetNavigationState.storageKey)
@@ -278,7 +284,7 @@ public struct FleetTabView: View {
                         selection: navigation.selection,
                         compact: true,
                         dismissGesture: AnyGesture(drawerSwipeGesture(
-                            width: min(340, geometry.size.width * 0.78))),
+                            width: drawerWidth(geometry.size.width))),
                         onSearch: { showingCommandCenter = true },
                         onNewChat: {
                             navigation.selection = .chats
@@ -324,7 +330,7 @@ public struct FleetTabView: View {
                         inboxActive: navigation.selection == .fleet
                             && navigation.paths[.fleet]?.last == .inbox
                     )
-                    .frame(width: min(340, geometry.size.width * 0.78))
+                    .frame(width: drawerWidth(geometry.size.width))
                     .frame(maxHeight: .infinity)
                     .modifier(FleetDrawerPanel())
                     .offset(x: drawerDrag)
@@ -431,7 +437,16 @@ public struct FleetTabView: View {
         // the five PRIMARY destinations (sidebarAdaptable paginates past
         // five), so Settings — and the full destination list — needs the
         // drawer on regular width too. Compact keeps its single surface.
-        { drawerPresented = true }
+        {
+            dismissKeyboard()
+            drawerPresented = true
+        }
+    }
+
+    /// A destination change can leave the conversation composer focused even
+    /// though the newly visible screen has no text field.
+    private func dismissKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
     /// All six destinations stay HOSTED: on regular-width iPad the top
@@ -542,6 +557,9 @@ public struct FleetTabView: View {
             }
         case .conversation(let route, let sessionID, _):
             ConversationView(environment: environment, route: route, sessionID: sessionID)
+                // A drawer selection can replace a destination at the same stack depth.
+                // Never carry the old model, approval UI or draft into the new session.
+                .id(screen)
         case .health:
             HealthDashboardView(environment: environment)
         case .gateways:

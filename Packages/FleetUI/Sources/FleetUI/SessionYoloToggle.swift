@@ -37,12 +37,11 @@ public struct SessionYoloToggle: View {
             ? "Turn approval bypass off for this session"
             : "Turn approval bypass on for this session only. Asks for Face ID or your device passcode.")
         .accessibilityIdentifier("approval.yolo.toggle")
-        .confirmationDialog(
-            "Enable YOLO for this session?",
-            isPresented: yoloBinding,
-            titleVisibility: .visible
+        .alert(
+            "Skip approvals this session?",
+            isPresented: yoloBinding
         ) {
-            Button("Enable with Face ID or passcode — skip approvals this session", role: .destructive) {
+            Button("Skip Approvals", role: .destructive) {
                 model.beginYoloEnable()
             }
             Button("Cancel", role: .cancel) {

@@ -9,6 +9,28 @@ import FleetCore
 /// ("—", "—d —h", empty initials), never invented values.
 public enum FleetDashboardFormatting {
 
+    /// Count only gateways with an authoritative roster or retained cache.
+    /// Missing evidence is unknown, not an empty fleet.
+    public static func knownBotCount(
+        gateways: [FleetGateway],
+        snapshot: FleetRosterSnapshot?,
+        cachedBotsByGateway: [GatewayID: [FleetBot]]
+    ) -> Int? {
+        guard let snapshot else { return nil }
+        var routes = Set<Route>()
+        var hasEvidence = false
+        for gateway in gateways {
+            if case .loaded = snapshot.outcome(for: gateway.id) {
+                hasEvidence = true
+                routes.formUnion(snapshot.bots(on: gateway.id).map(\.route))
+            } else if let cached = cachedBotsByGateway[gateway.id] {
+                hasEvidence = true
+                routes.formUnion(cached.map(\.route))
+            }
+        }
+        return hasEvidence ? routes.count : nil
+    }
+
     // MARK: Avatars
 
     /// Initials for a bot avatar square (e.g. "Researcher" → "R",

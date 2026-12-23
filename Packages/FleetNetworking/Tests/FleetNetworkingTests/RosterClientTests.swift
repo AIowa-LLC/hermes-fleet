@@ -42,6 +42,8 @@ final class RosterClientTests: XCTestCase {
             "model": "deepseek-v4-flash", "provider": "nous",
             "description": "default profile", "display_name": "Default",
             "skill_count": 3, "has_avatar": false,
+            "ui_meta_revisions": ["hermes-bots": 1],
+            "ui_meta": ["hermes-bots": ["title": "QA Pinned Fixture", "pinned": true]],
         ]],
         sessions: [[String: Any]] = [[
             "id": "sess-001", "title": "hello", "preview": "hi there",
@@ -201,6 +203,9 @@ final class RosterClientTests: XCTestCase {
         XCTAssertEqual(profiles[0].model, "deepseek-v4-flash")
         XCTAssertEqual(profiles[0].provider, "nous")
         XCTAssertEqual(profiles[0].resolvedDisplayName, "Default")
+        XCTAssertEqual(profiles[0].uiMetaRevisions?["hermes-bots"], 1)
+        XCTAssertEqual(profiles[0].botModeMetadata?.title, "QA Pinned Fixture")
+        XCTAssertEqual(profiles[0].botModeMetadata?.pinned, true)
     }
 
     /// P0-7: the server sends `gateway_running` per profile; the client must

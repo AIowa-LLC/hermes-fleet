@@ -71,6 +71,20 @@ final class CronTabUITests: XCTestCase {
         if resolveProfile { resolveDefaultProfileIfNeeded() }
     }
 
+    func testStoredProfileLoadsWithoutRetry() throws {
+        openCronTab()
+        XCTAssertTrue(firstMatch("cron.row.schedule.script-cron-1").waitForExistence(timeout: 12))
+        app.terminate()
+        app.launchEnvironment.removeValue(forKey: "HERMES_FLEET_NAV_RESET")
+        app.launchEnvironment["FLEET_TEST_DELAY_CRON"] = "1"
+        app.launch()
+        if !app.navigationBars["Scheduled"].waitForExistence(timeout: 5) {
+            openCronTab(resolveProfile: false)
+        }
+        XCTAssertTrue(firstMatch("cron.row.schedule.script-cron-1").waitForExistence(timeout: 15),
+                      "A restored profile must finish its initial read without a tap")
+    }
+
     func testCronTabRendersMachineSectionsWithJobs() throws {
         openCronTab()
 

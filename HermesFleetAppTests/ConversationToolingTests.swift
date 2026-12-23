@@ -488,6 +488,8 @@ final class ConversationToolingTests: XCTestCase {
         private var gateWaiters: [CheckedContinuation<Void, Never>] = []
         private var gateOpen = false
         var readback = ReasoningState(level: .medium, rawValue: "medium", display: nil)
+        var readError: Error?
+        var setError: Error?
 
         var sets: [FleetReasoningLevel] {
             lock.lock(); defer { lock.unlock() }
@@ -503,13 +505,17 @@ final class ConversationToolingTests: XCTestCase {
             waiters.forEach { $0.resume() }
         }
 
-        func reasoning(sessionID: String) async throws -> ReasoningState { readback }
+        func reasoning(sessionID: String) async throws -> ReasoningState {
+            if let readError { throw readError }
+            return readback
+        }
 
         func setReasoning(
             _ level: FleetReasoningLevel,
             sessionID: String
         ) async throws -> FleetReasoningLevel {
             let isFirst = recordSet(level)
+            if let setError { throw setError }
             if isFirst {
                 await withCheckedContinuation { continuation in
                     if !park(continuation) { continuation.resume() }
@@ -565,6 +571,30 @@ final class ConversationToolingTests: XCTestCase {
         XCTAssertEqual(model.level, .high, "the session ends at the level the user chose last")
         XCTAssertTrue(model.userAdjusted)
         XCTAssertNil(model.errorMessage)
+    }
+
+    func testReasoningReadErrorUsesGrammaticalCopyAndPreservesLevel() async {
+        let reasoning = ScriptedReasoning()
+        reasoning.readError = ConversationError.rpcFailed("scripted failure")
+        let model = ReasoningViewModel(reasoning: reasoning, initial: .low)
+
+        await model.load(sessionID: "s-1")
+
+        XCTAssertEqual(model.level, .low)
+        XCTAssertTrue(model.errorMessage?.hasPrefix("Couldn't read the thinking level:") == true)
+    }
+
+    func testReasoningSetErrorUsesGrammaticalCopyAndRevertsLevel() async {
+        let reasoning = ScriptedReasoning()
+        reasoning.setError = ConversationError.rpcFailed("scripted failure")
+        let model = ReasoningViewModel(reasoning: reasoning, initial: .medium)
+        model.bind(sessionID: "s-1")
+
+        await model.apply(.high)
+
+        XCTAssertEqual(model.level, .medium)
+        XCTAssertFalse(model.userAdjusted, "a rejected change is not presented as saved")
+        XCTAssertTrue(model.errorMessage?.hasPrefix("Couldn't set the thinking level:") == true)
     }
 
     // MARK: - Reasoning header chip (label formatting + pick path)
