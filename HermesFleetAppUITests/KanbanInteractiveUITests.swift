@@ -49,7 +49,11 @@ final class KanbanInteractiveUITests: XCTestCase {
         let app = launch()
         openBoard(app)
 
-        app.buttons["kanban.board.add"].tap()
+        let addButton = app.buttons["kanban.board.add"]
+        XCTAssertTrue(
+            addButton.waitForExistence(timeout: 10),
+            "Add Card must stay on the board toolbar")
+        addButton.tap()
         let titleField = app.textFields["kanban.create.title"]
         XCTAssertTrue(titleField.waitForExistence(timeout: 10))
         titleField.tap()
@@ -244,14 +248,10 @@ final class KanbanInteractiveUITests: XCTestCase {
         let app = launch()
         openBoard(app)
 
-        let menuButton = app.descendants(matching: .any)["kanban.board.menu"].firstMatch
-        if menuButton.waitForExistence(timeout: 3) {
-            menuButton.tap()
-        } else {
-            app.buttons["More"].firstMatch.tap()
-            app.buttons["Board menu"].firstMatch.tap()
-        }
-        let filtersButton = app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "kanban.board.filters", "Filters")).firstMatch
+        let menuButton = app.buttons["kanban.board.menu"]
+        XCTAssertTrue(menuButton.waitForExistence(timeout: 10))
+        menuButton.tap()
+        let filtersButton = app.buttons["kanban.board.filters"]
         XCTAssertTrue(filtersButton.waitForExistence(timeout: 10))
         filtersButton.tap()
         let field = app.textFields["kanban.filters.text"]

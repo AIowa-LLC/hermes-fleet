@@ -192,8 +192,13 @@ public struct KanbanBoardView: View {
                 }
                 .font(FleetTheme.secondaryFont.weight(.semibold))
                 .foregroundStyle(theme.highlight)
+                // Compact nav bars overflow trailing items into the system
+                // More bucket when the set does not fit; keep the picker
+                // narrow so Add Card and the board menu stay on the bar.
+                // (Tradeoff accepted for build 106: long board names may
+                // truncate in the picker instead of hiding primary actions.)
                 .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
+                .frame(maxWidth: 110)
             }
             .accessibilityIdentifier("fleet.kanban.board.picker")
         }
