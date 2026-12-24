@@ -194,7 +194,7 @@ suites from the recorded Build 90 source. Environmental suites still require
 their real gateway/device context and are not silently counted as CI passes.
 The five-way deep workflow keeps the release line's historical runtime weights;
 these predate build reuse and are balancing inputs, not speed forecasts.
-Package baselines are 1007 core, 833 networking, 74 persistence, and 83
+Package baselines are 1009 core, 833 networking, 74 persistence, and 83
 security tests (XCTest, measured with `swift test`; core also carries 21
 Swift Testing cases). These include the Live Ops runtime, cold-transport,
 cross-process reporting, structured ownership-refusal, and frozen-clock

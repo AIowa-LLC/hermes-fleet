@@ -247,3 +247,50 @@ public enum CarPlayAgentChoice {
         return available.first
     }
 }
+
+/// A row on the CarPlay home list.
+public enum CarPlayHomeRow: String, CaseIterable, Sendable {
+    /// Opens the voice screen.
+    case talk
+    /// Opens the agents list.
+    case agents
+    /// Opens the current agent's chats.
+    case chats
+}
+
+/// The CarPlay home list: the root template under the voice screen.
+///
+/// CarPlay only presents the voice control template (modally or as an
+/// overlay); it can't be the root of the template stack. So a short list is
+/// the root, and the voice screen opens over it as soon as the car connects.
+/// The list is what shows while the driver picks an agent or a chat, and its
+/// Talk row brings the voice screen back.
+public enum CarPlayHome {
+
+    /// The rows the home list shows. Chats needs a current agent.
+    public static func rows(hasAgent: Bool) -> [CarPlayHomeRow] {
+        hasAgent ? [.talk, .agents, .chats] : [.talk, .agents]
+    }
+
+    /// A row's title, naming the agent on the Talk row when known.
+    public static func title(for row: CarPlayHomeRow, agentName: String?) -> String {
+        switch row {
+        case .talk:
+            let name = (agentName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return name.isEmpty ? "Talk" : "Talk to \(name)"
+        case .agents:
+            return "Agents"
+        case .chats:
+            return "Chats"
+        }
+    }
+
+    /// The SF Symbol for a row.
+    public static func symbolName(for row: CarPlayHomeRow) -> String {
+        switch row {
+        case .talk: return "mic"
+        case .agents: return "person.2"
+        case .chats: return "bubble.left.and.bubble.right"
+        }
+    }
+}

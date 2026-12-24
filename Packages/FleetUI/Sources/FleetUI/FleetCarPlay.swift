@@ -8,11 +8,16 @@ import UIKit
 // CarPlay voice: the car's screen runs the same hands-free loop as the
 // iPhone (listen, send, speak the reply, listen again) against the driver's
 // own agent. Apple's rules for voice-based conversation apps shape it:
-//   - voice is the primary mode at launch; the voice control template is the
-//     root and shows status words only, never the reply as text
+//   - voice is the primary mode at launch: the voice control template opens
+//     over the home list as soon as the car connects, and shows status words
+//     only, never the reply as text
+//   - CarPlay only presents the voice control template (modally); it can't be
+//     the root of the template stack, so a short home list is the root
 //   - the microphone is open only while the voice template is on screen
-//   - at most three templates deep: the voice root, then the machines list,
-//     then one machine's agents (or the voice root, then the chats list)
+//   - at most three templates deep: the home list, then the machines list,
+//     then one machine's agents (or the home list, then the chats list)
+//   - every CarPlay call passes a completion closure: without one, CarPlay
+//     raises an exception on any error and the app crashes
 //   - lists show names, status words and avatars, never message text
 // The pure decisions (state titles, buttons, access, which agent) live in
 // FleetCore's CarPlayVoice so they are unit-tested on the host.
@@ -114,6 +119,11 @@ public final class FleetCarPlayController {
     private weak var lockController: AppLockController?
     private var interfaceController: CPInterfaceController?
     private var voiceTemplate: CPVoiceControlTemplate?
+    /// The root template: Talk, Agents and Chats.
+    private var homeTemplate: CPListTemplate?
+    /// True from asking CarPlay to show the voice screen until asking it to
+    /// close it.
+    private var isVoicePresented = false
     private var conversation: ConversationViewModel?
     private var route: Route?
     /// The name the voice screen's titles use for the current agent.
@@ -177,15 +187,29 @@ public final class FleetCarPlayController {
     func connect(_ interfaceController: CPInterfaceController) {
         self.interfaceController = interfaceController
         isConnected = true
+        isVoicePresented = false
         if #available(iOS 26.4, *) {
+            // Name the likely agent up front from what the phone already has,
+            // so the voice screen doesn't have to be swapped once the
+            // connection is up.
+            if let environment, lockController?.allowsCarPlayVoice == true,
+               let route = chooseRoute(in: environment) {
+                agentName = name(of: route, in: environment)
+            }
             let template = makeVoiceTemplate(agentName: agentName)
             voiceTemplate = template
             voiceTemplateAgentName = agentName
-            interfaceController.setRootTemplate(template, animated: false, completion: nil)
+            let home = CPListTemplate(title: "Hermes Fleet", sections: [CPListSection(items: homeItems())])
+            homeTemplate = home
+            interfaceController.setRootTemplate(home, animated: false) { @Sendable installed, _ in
+                guard installed else { return }
+                Task { @MainActor in FleetCarPlayController.shared.presentVoice() }
+            }
             show(.connecting)
             prepare()
         } else {
-            interfaceController.setRootTemplate(makeUnsupportedTemplate(), animated: false, completion: nil)
+            interfaceController.setRootTemplate(
+                makeUnsupportedTemplate(), animated: false) { @Sendable _, _ in }
         }
     }
 
@@ -194,7 +218,9 @@ public final class FleetCarPlayController {
         prepareTask = nil
         isConnected = false
         isCarSceneActive = false
+        isVoicePresented = false
         voiceTemplate = nil
+        homeTemplate = nil
         voiceTemplateAgentName = nil
         agentName = nil
         interfaceController = nil
@@ -212,10 +238,16 @@ public final class FleetCarPlayController {
 
     func carSceneBecameActive() {
         isCarSceneActive = true
-        // Opening the app in the car starts the conversation by voice.
-        if phase == .ready, let conversation, !conversation.isHandsFreeActive {
-            Task { await conversation.startHandsFree() }
-        }
+        startHandsFreeIfVoiceShows()
+    }
+
+    /// Opening the app in the car starts the conversation by voice, but only
+    /// while the voice screen is on top: the microphone stays closed while
+    /// the driver is in the home, agents or chats lists.
+    private func startHandsFreeIfVoiceShows() {
+        guard isCarSceneActive, isVoicePresented, phase == .ready,
+              let conversation, !conversation.isHandsFreeActive else { return }
+        Task { await conversation.startHandsFree() }
     }
 
     func carSceneResignedActive() {
@@ -296,7 +328,8 @@ public final class FleetCarPlayController {
         }
         observe(model)
         show(.ready)
-        if isCarSceneActive {
+        refreshHome()
+        if isCarSceneActive, isVoicePresented {
             await model.startHandsFree()
         }
     }
@@ -391,8 +424,8 @@ public final class FleetCarPlayController {
     // MARK: Machines, agents and chats
 
     /// Agents, grouped by machine. With more than one machine the driver
-    /// picks the machine first (voice root, machines, agents: three deep);
-    /// with one machine the agents list comes straight off the voice root.
+    /// picks the machine first (home, machines, agents: three deep); with
+    /// one machine the agents list comes straight off the home list.
     private func showAgents() {
         guard let environment, let interfaceController else { return }
         let rows = directoryRows(in: environment)
@@ -405,7 +438,7 @@ public final class FleetCarPlayController {
         }
         template.emptyViewTitleVariants = ["No agents yet"]
         template.emptyViewSubtitleVariants = ["Add an agent on your iPhone."]
-        interfaceController.pushTemplate(template, animated: true, completion: nil)
+        interfaceController.pushTemplate(template, animated: true) { @Sendable _, _ in }
     }
 
     private func directoryRows(in environment: AppEnvironment) -> [CarPlayMachineRow] {
@@ -456,7 +489,7 @@ public final class FleetCarPlayController {
     private func showMachine(title: String, agents: [CarPlayAgentRow]) {
         guard let interfaceController else { return }
         interfaceController.pushTemplate(
-            makeAgentsTemplate(title: title, agents: agents), animated: true, completion: nil)
+            makeAgentsTemplate(title: title, agents: agents), animated: true) { @Sendable _, _ in }
     }
 
     private func makeAgentsTemplate(title: String, agents: [CarPlayAgentRow]) -> CPListTemplate {
@@ -493,8 +526,8 @@ public final class FleetCarPlayController {
     }
 
     private func switchAgent(to route: Route) async {
-        guard let environment, let interfaceController else { return }
-        interfaceController.popToRootTemplate(animated: true, completion: nil)
+        guard let environment else { return }
+        returnToVoice()
         guard route != self.route else { return }
         setAgentName(name(of: route, in: environment))
         show(.connecting)
@@ -506,7 +539,7 @@ public final class FleetCarPlayController {
         guard let environment, let interfaceController, let route else { return }
         let template = CPListTemplate(title: agentName ?? "Chats", sections: chatSections(for: route, in: environment))
         template.emptyViewTitleVariants = ["No chats yet"]
-        interfaceController.pushTemplate(template, animated: true, completion: nil)
+        interfaceController.pushTemplate(template, animated: true) { @Sendable _, _ in }
         // The list opens on what the phone already has, then refreshes.
         Task { @MainActor [weak self, weak template] in
             await environment.loadSessions(for: route)
@@ -546,8 +579,8 @@ public final class FleetCarPlayController {
 
     /// Open a chat with the current agent; nil starts a new one.
     private func switchChat(to sessionID: String?) async {
-        guard let environment, let interfaceController, let route else { return }
-        interfaceController.popToRootTemplate(animated: true, completion: nil)
+        guard let environment, let route else { return }
+        returnToVoice()
         if let sessionID, sessionID == conversation?.resolvedSessionID { return }
         show(.connecting)
         await open(route: route, chat: sessionID.map { .session($0) } ?? .new, in: environment)
@@ -605,16 +638,116 @@ public final class FleetCarPlayController {
 
     /// Record the agent the voice screen talks to. The voice control states'
     /// titles are fixed when the template is made, so a new name means a new
-    /// root template. Only called with the voice screen at the root.
+    /// voice template; one already on screen is swapped for it.
     private func setAgentName(_ name: String?) {
         agentName = name
-        guard #available(iOS 26.4, *), let interfaceController, voiceTemplate != nil,
+        refreshHome()
+        guard #available(iOS 26.4, *), interfaceController != nil, voiceTemplate != nil,
               voiceTemplateAgentName != name else { return }
         let template = makeVoiceTemplate(agentName: name)
         voiceTemplate = template
         voiceTemplateAgentName = name
-        interfaceController.setRootTemplate(template, animated: false, completion: nil)
         show(phase)
+        if isVoicePresented {
+            closeVoice(then: .voice)
+        }
+    }
+
+    // MARK: Voice screen over the home list
+
+    /// What to show once the voice screen has closed.
+    private enum AfterVoice: Sendable {
+        case voice
+        case agents
+        case chats
+    }
+
+    /// Show the voice screen over the home list. CarPlay only presents the
+    /// voice control template; it can never be the root.
+    private func presentVoice() {
+        guard isConnected, !isVoicePresented, let interfaceController, let template = voiceTemplate,
+              interfaceController.presentedTemplate == nil else { return }
+        isVoicePresented = true
+        interfaceController.presentTemplate(template, animated: true) { @Sendable presented, _ in
+            Task { @MainActor in FleetCarPlayController.shared.voicePresentationEnded(presented) }
+        }
+    }
+
+    private func voicePresentationEnded(_ presented: Bool) {
+        guard presented else {
+            isVoicePresented = false
+            return
+        }
+        startHandsFreeIfVoiceShows()
+    }
+
+    /// Close the voice screen (and its microphone), then show `next`.
+    private func closeVoice(then next: AfterVoice) {
+        guard isVoicePresented, let interfaceController else {
+            voiceClosed(then: next)
+            return
+        }
+        isVoicePresented = false
+        if let conversation, conversation.isHandsFreeActive {
+            Task { await conversation.endHandsFree() }
+        }
+        interfaceController.dismissTemplate(animated: true) { @Sendable _, _ in
+            Task { @MainActor in FleetCarPlayController.shared.voiceClosed(then: next) }
+        }
+    }
+
+    private func voiceClosed(then next: AfterVoice) {
+        guard isConnected else { return }
+        switch next {
+        case .voice: presentVoice()
+        case .agents: showAgents()
+        case .chats: showChats()
+        }
+    }
+
+    /// Back from the agents or chats lists: pop to the home list, then bring
+    /// the voice screen back over it.
+    private func returnToVoice() {
+        guard let interfaceController else { return }
+        guard interfaceController.templates.count > 1 else {
+            presentVoice()
+            return
+        }
+        interfaceController.popToRootTemplate(animated: true) { @Sendable _, _ in
+            Task { @MainActor in FleetCarPlayController.shared.presentVoice() }
+        }
+    }
+
+    // MARK: Home list
+
+    private func homeItems() -> [CPListItem] {
+        CarPlayHome.rows(hasAgent: route != nil).map { row in
+            let item = CPListItem(
+                text: CarPlayHome.title(for: row, agentName: agentName),
+                detailText: nil,
+                image: UIImage(systemName: CarPlayHome.symbolName(for: row)))
+            if row != .talk {
+                item.accessoryType = .disclosureIndicator
+            }
+            item.handler = { @Sendable _, completion in
+                completion()
+                Task { @MainActor in FleetCarPlayController.shared.openHomeRow(row) }
+            }
+            return item
+        }
+    }
+
+    private func refreshHome() {
+        homeTemplate?.updateSections([CPListSection(items: homeItems())])
+    }
+
+    private func openHomeRow(_ row: CarPlayHomeRow) {
+        guard isConnected else { return }
+        switch row {
+        case .talk: presentVoice()
+        case .agents: showAgents()
+        case .chats: showChats()
+        }
     }
 
     private func show(_ newPhase: CarPlayVoicePhase) {
@@ -625,12 +758,12 @@ public final class FleetCarPlayController {
         var leading: [CPBarButton] = []
         if CarPlayVoiceScreen.showsAgentPicker(for: newPhase) {
             leading.append(CPBarButton(title: "Agents") { @Sendable _ in
-                Task { @MainActor in FleetCarPlayController.shared.showAgents() }
+                Task { @MainActor in FleetCarPlayController.shared.closeVoice(then: .agents) }
             })
         }
         if CarPlayVoiceScreen.showsChatPicker(for: newPhase), route != nil {
             leading.append(CPBarButton(title: "Chats") { @Sendable _ in
-                Task { @MainActor in FleetCarPlayController.shared.showChats() }
+                Task { @MainActor in FleetCarPlayController.shared.closeVoice(then: .chats) }
             })
         }
         template.leadingNavigationBarButtons = leading
