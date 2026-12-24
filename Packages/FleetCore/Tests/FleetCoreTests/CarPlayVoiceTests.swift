@@ -142,4 +142,22 @@ final class CarPlayVoiceTests: XCTestCase {
         XCTAssertNil(CarPlayAgentChoice.preferredRoute(recent: [a], available: []))
         XCTAssertNil(CarPlayAgentChoice.preferredRoute(recent: [], available: []))
     }
+
+    // MARK: Home list (the root under the presented voice screen)
+
+    func testHomeRowsOfferChatsOnlyWithAnAgent() {
+        XCTAssertEqual(CarPlayHome.rows(hasAgent: true), [.talk, .agents, .chats])
+        XCTAssertEqual(CarPlayHome.rows(hasAgent: false), [.talk, .agents])
+    }
+
+    func testHomeTitlesNameTheAgentOnTalkAndHaveSymbols() {
+        XCTAssertEqual(CarPlayHome.title(for: .talk, agentName: "Atlas"), "Talk to Atlas")
+        XCTAssertEqual(CarPlayHome.title(for: .talk, agentName: "  "), "Talk")
+        XCTAssertEqual(CarPlayHome.title(for: .talk, agentName: nil), "Talk")
+        XCTAssertEqual(CarPlayHome.title(for: .agents, agentName: "Atlas"), "Agents")
+        XCTAssertEqual(CarPlayHome.title(for: .chats, agentName: "Atlas"), "Chats")
+        for row in CarPlayHomeRow.allCases {
+            XCTAssertFalse(CarPlayHome.symbolName(for: row).isEmpty)
+        }
+    }
 }

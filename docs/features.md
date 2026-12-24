@@ -256,7 +256,7 @@ Speech-recognition behavior can vary by locale and platform capability.
 
 ## CarPlay
 
-On iOS 26.4 and later the app offers a CarPlay voice screen built on hands-free voice mode (#235): Talk, Send, Skip, Stop and Try Again, with spoken replies and no message text on the car screen. An Agents list groups bots by machine with avatars and Talking now, Busy or Offline states, and a Chats list offers New Chat and the 8 most recent chats (#237). While App Lock is locked the car shows "Locked by App Lock" unless Settings › Security › **CarPlay While Locked** is on (default off; turning it on needs a presence check).
+On iOS 26.4 and later the app offers a CarPlay voice screen built on hands-free voice mode (#235): Talk, Send, Skip, Stop and Try Again, with spoken replies and no message text on the car screen. An Agents list groups bots by machine with avatars and Talking now, Busy or Offline states, and a Chats list offers New Chat and the 8 most recent chats (#237). The voice screen opens over a short home list (Talk, Agents, Chats), because CarPlay only presents the voice control template and won't take it as the root of its template stack; making it the root crashed the app the moment the car opened it. While App Lock is locked the car shows "Locked by App Lock" unless Settings › Security › **CarPlay While Locked** is on (default off; turning it on needs a presence check).
 
 ## Tool risk badges
 
